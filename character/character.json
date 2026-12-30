@@ -104,6 +104,13 @@
    "anchor": 150
   },
   {
+   "name": "neck_base",
+   "file": "neck_base.png",
+   "x": 138.5,
+   "y": 97.5,
+   "type": "shoulder"
+  },
+  {
    "name": "shoulder_l",
    "file": "shoulder_l.png",
    "x": 128.0,
@@ -230,6 +237,13 @@
    "x": 0,
    "y": 0,
    "type": "skirt"
+  },
+  {
+   "name": "collar",
+   "file": "shirt_collar.png",
+   "x": 138.5,
+   "y": 97.5,
+   "type": "shoulder"
   },
   {
    "name": "breasts",
@@ -425,7 +439,8 @@
        }
       },
       "shoulder_l": null,
-      "shoulder_r": null
+      "shoulder_r": null,
+      "collar": null
      }
     },
     "sport": {
@@ -493,7 +508,8 @@
        }
       },
       "shoulder_l": null,
-      "shoulder_r": null
+      "shoulder_r": null,
+      "collar": null
      },
      "flags": [
       "hips_over"
@@ -564,7 +580,8 @@
        }
       },
       "shoulder_l": null,
-      "shoulder_r": null
+      "shoulder_r": null,
+      "collar": null
      }
     },
     "bikini": {
@@ -632,7 +649,8 @@
        }
       },
       "shoulder_l": null,
-      "shoulder_r": null
+      "shoulder_r": null,
+      "collar": null
      },
      "flags": [
       "hips_over"
@@ -652,7 +670,7 @@
      "layers": {
       "skirt": {
        "file": "items/skirt_pleated.png",
-       "x": 100.0,
+       "x": 91.5,
        "y": 231
       }
      }
@@ -662,7 +680,7 @@
      "layers": {
       "skirt": {
        "file": "items/skirt_belts.png",
-       "x": 100.0,
+       "x": 91.5,
        "y": 231
       }
      }
@@ -672,7 +690,7 @@
      "layers": {
       "skirt": {
        "file": "items/skirt_santa_skirt.png",
-       "x": 100.0,
+       "x": 91.5,
        "y": 231
       }
      }
@@ -720,13 +738,13 @@
      "layers": {
       "leg_l": {
        "file": "items/fishnet_leg_l.png",
-       "x": 111.0,
-       "y": 245.5
+       "x": 70.5,
+       "y": 244.0
       },
       "leg_r": {
        "file": "items/fishnet_leg_r.png",
-       "x": 197.5,
-       "y": 244.5
+       "x": 192.5,
+       "y": 243.0
       }
      }
     },
@@ -735,13 +753,13 @@
      "layers": {
       "leg_l": {
        "file": "items/bare_leg_l.png",
-       "x": 118.5,
-       "y": 245.5
+       "x": 70.5,
+       "y": 244.0
       },
       "leg_r": {
        "file": "items/bare_leg_r.png",
-       "x": 194.0,
-       "y": 244.5
+       "x": 192.5,
+       "y": 243.0
       }
      }
     }
@@ -796,9 +814,24 @@
      "layers": {
       "hat": {
        "file": "items/hat_santa.png",
-       "x": 128.0,
-       "y": -9.0
+       "x": 117.5,
+       "y": -21.0
       }
+     }
+    }
+   }
+  },
+  "bow": {
+   "title": "Бантик",
+   "items": {
+    "on": {
+     "title": "С бантиком",
+     "layers": {}
+    },
+    "none": {
+     "title": "Без бантика",
+     "layers": {
+      "bow": null
      }
     }
    }
@@ -809,11 +842,12 @@
    "title": "Стандарт",
    "items": {
     "top": "shirt",
-    "skirt": "none",
+    "skirt": "pleated",
     "panties": "black",
     "legs": "stockings",
     "scarf": "orange",
-    "hat": "none"
+    "hat": "none",
+    "bow": "on"
    }
   },
   "underwear": {
@@ -824,7 +858,8 @@
     "panties": "black",
     "legs": "bare",
     "scarf": "none",
-    "hat": "none"
+    "hat": "none",
+    "bow": "on"
    }
   }
  }

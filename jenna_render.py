@@ -189,7 +189,7 @@ class Character:
         head_turn = h * 3.0 + 0.45 * math.sin(t * 0.7)
         pull = s.get("pull", {})
         arms = s.get("arms", {})
-        waiting = {1: [], 2: []}              # предплечья, которые рисуются впереди
+        waiting = {0: [], 1: [], 2: []}      # 0: сразу поверх юбки, но под грудью              # предплечья, которые рисуются впереди
         last_body = max((i for i, l in enumerate(self.layers) if l.kind in ("torso", "breasts")), default=-1)
 
         def arm_turn(side_name):
@@ -261,15 +261,10 @@ class Character:
                 self.turn(p, layer.pivot, arm_turn(layer.side)[0])
                 layer.draw(p)
             elif kind == "skirt":
-                top = QPointF(layer.x + layer.w / 2, layer.y)
-                p.translate(top)
-                p.shear(-h * 0.07, 0)                  # подол отстаёт при переносе
-                p.scale(1.0, 1.0 - max(0.0, v) * 0.04)
-                p.translate(-top)
-                layer.draw(p)
+                self.sway_skirt(p, layer, t, s.get("skirt", (0.0, 0.0)), pull)
             elif kind == "forearm":
-                front = arms.get(layer.side, REST)[2] or (1 if skirt else 0)   # кисти поверх юбки
-                if front:
+                front = arms.get(layer.side, REST)[2]
+                if front or skirt:                      # опущенные кисти поверх юбки
                     waiting[front].append(layer)
                 else:
                     forearm(layer)
@@ -292,6 +287,9 @@ class Character:
             else:
                 layer.draw(p)
             p.restore()
+            if kind == "skirt":
+                for waiting_layer in waiting[0]:
+                    forearm(waiting_layer)
             if index == last_body:
                 for waiting_layer in waiting[1]:
                     forearm(waiting_layer)
@@ -314,6 +312,45 @@ class Character:
         p.scale(1.0 - y * 0.02, 1.0 + y * 0.07)
         p.translate(-top)
         layer.draw(p)
+
+    def sway_skirt(self, p, layer, t, swing, pull):
+        """Пояс неподвижен, к подолу юбка качается всё сильнее. Если ногу отводят,
+        край юбки с этой стороны тянется за ней: чуть вверх и в сторону."""
+        x, y = (max(-1.2, min(1.2, value)) for value in swing)
+        out_l = max(0.0, min(1.0, pull.get(("leg", "l"), 0.0) / 24.0))     # насколько отведена нога
+        out_r = max(0.0, min(1.0, -pull.get(("leg", "r"), 0.0) / 24.0))
+        pw, ph = layer.pix.width(), layer.pix.height()
+        rows, cols = int(math.ceil(ph / STRIP)), 16
+        base = p.worldTransform()
+
+        def point(u, v):
+            """Где на спрайте окажется точка картинки (u, v — доли ширины и высоты)."""
+            bell = v ** 1.6
+            wave = math.sin(t * 1.9 - v * 2.2) * 0.8 + math.sin(t * 3.1 - v * 4.0) * 0.3
+            wide = 1.0 + bell * (max(0.0, -y) * 0.16 - max(0.0, y) * 0.05 + abs(x) * 0.04)
+            side = u * 2.0 - 1.0                                # -1 левый край, 1 правый
+            left, right = out_l * max(0.0, -side), out_r * max(0.0, side)
+            px = layer.x + layer.w / 2 + (u - 0.5) * layer.w * wide + bell * (x * 15.0 + wave) \
+                + (min(1.0, v * 3.5) * 14.0 + v * 8.0) * (right - left)
+            py = layer.y + v * layer.h * (1.0 - bell * max(0.0, -y) * 0.10 + bell * max(0.0, y) * 0.04) \
+                - v * (left + right) * 17.0
+            return px, py
+
+        for row in range(rows):
+            top = row * STRIP
+            tall = min(STRIP, ph - top)
+            for col in range(cols):
+                sx0, sx1 = pw * col / cols, pw * (col + 1) / cols
+                x0, y0 = point(sx0 / pw, top / ph)
+                x1, y1 = point(sx1 / pw, top / ph)
+                x2, y2 = point(sx0 / pw, (top + tall) / ph)
+                wide, high = (sx1 - sx0) * layer.sx, tall * layer.sy
+                matrix = QTransform((x1 - x0) / wide, (y1 - y0) / wide,
+                                    (x2 - x0) / high, (y2 - y0) / high, x0, y0)
+                p.setWorldTransform(matrix * base)
+                p.drawPixmap(QRectF(0, 0, wide + 0.3, high + 0.35), layer.pix,      # нахлёст от щелей
+                             QRectF(sx0, top, sx1 - sx0 + 0.3 / layer.sx, tall))
+        p.setWorldTransform(base)
 
     def bend(self, p, layer, t, drag, v, amplitude):
         """Гнёт слой полосками: у корня неподвижен, к кончикам качается всё сильнее."""

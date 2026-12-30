@@ -65,6 +65,8 @@ SECRETS_PATH = ROOT / "secrets.json"       # ключи API: не попадае
 HISTORY_PATH = ROOT / "history.json"
 # Зоны в пикселях спрайта (x1, y1, x2, y2). Если хватает не там, поправь числа.
 HEAD_ZONE = (126, 12, 250, 105)
+PET_STROKE = 20          # короче этого (в точках спрайта) взмах не считается
+PET_STROKES = 4          # туда-сюда два раза
 LIMB_ZONES = ((70, 130, 128, 300), (242, 130, 300, 300),   # руки
               (90, 330, 320, 635))                          # ноги
 MODEL_DIR = ROOT / "model"          # сюда кладутся llama-server и файл .gguf
@@ -1564,13 +1566,15 @@ class JennaApp:
         self.gaze_override, self.glance, self.glance_until = None, (3, 2), 0.0
         self.next_glance = time.monotonic() + 12
         self.pending_joy = False
-        self.pet_travel = 0.0
         self.pet_last = (0, 0.0)
+        self.pet_anchor, self.pet_dir, self.pet_strokes, self.pet_turned = 0.0, 0, 0, 0.0
         self.dragging = False
         self.spring = [0.0, 0.0]
         # отдельная мягкая пружина для груди
         self.chest_pos = [0.0, 0.0]
         self.chest_speed = [0.0, 0.0]
+        self.skirt_pos = [0.0, 0.0]          # у юбки своя пружина: мягче груди и дольше качается
+        self.skirt_speed = [0.0, 0.0]
         self.win_vel = [0.0, 0.0]
         self.speed = [0.0, 0.0]
         self.last_tick = time.monotonic()
@@ -1752,6 +1756,8 @@ class JennaApp:
             self.blinking = True
             self.blink_started = now
         squint = now < self.pet_until
+        if squint:
+            self.feel(chain=True)               # пока гладят, звуки идут друг за другом
         self.ring_timers(now)
         listening = self.animate_extras(now)
         wink = listening or now < self.wink_until       # слушает: один глаз прикрыт
@@ -1789,7 +1795,7 @@ class JennaApp:
         if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
             self.change = None                  # последний кадр смены ещё нарисуется
         moving = changing or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
-            max(map(abs, self.spring + self.chest_pos)) > 0.02
+            max(map(abs, self.spring + self.chest_pos + self.skirt_pos)) > 0.02
         if not moving and now - self.last_paint < self.paint_every - 0.004:
             return
         self.last_paint = now
@@ -1797,7 +1803,7 @@ class JennaApp:
         if max(map(abs, self.chest_pos)) < 0.08 and max(map(abs, self.chest_speed)) < 0.8:
             chest = (0.0, 0.0)                  # в покое грудь неподвижна
         pose = self.make_pose(now)
-        pose.update(spring=tuple(self.spring), chest=chest, eye_l=self.eye_open[0], eye_r=self.eye_open[1],
+        pose.update(spring=tuple(self.spring), chest=chest, skirt=tuple(self.skirt_pos), eye_l=self.eye_open[0], eye_r=self.eye_open[1],
                     gaze=tuple(self.gaze), mouth=mouth,
                     arms={side: tuple(value) for side, value in self.arms.items()},
                     right_eye=(float(self.config.get("right_eye_dx", -2)),
@@ -1849,18 +1855,21 @@ class JennaApp:
         return zone[0] <= x <= zone[2] and zone[1] <= y <= zone[3]
 
     def pet(self, point):
-        """Водишь мышью по голове туда-сюда без нажатия — Дженна жмурится."""
+        """Гладят только нарочно: мышь по голове туда-сюда хотя бы два раза без нажатия."""
         now = time.monotonic()
         x, y = point.x(), point.y()
-        last_x, last_t = self.pet_last
-        self.pet_last = (x, now)
+        last_t, self.pet_last = self.pet_last[1], (x, now)
         if self.dragging or not self.inside(HEAD_ZONE, x, y) or now - last_t > 0.4:
-            self.pet_travel = 0.0
+            self.pet_anchor, self.pet_dir, self.pet_strokes = x, 0, 0
             return
-        self.pet_travel += abs(x - last_x)
-        if self.pet_travel > 70:
-            if now >= self.pet_until:
-                self.feel()
+        moved = x - self.pet_anchor
+        if self.pet_dir and moved * self.pet_dir > 0:
+            self.pet_anchor = x                          # тот же взмах продолжается
+        elif abs(moved) >= PET_STROKE:                   # первый взмах или разворот
+            quick = now - self.pet_turned < 1.0
+            self.pet_strokes = self.pet_strokes + 1 if self.pet_dir and quick else 1
+            self.pet_dir, self.pet_anchor, self.pet_turned = (1 if moved > 0 else -1), x, now
+        if self.pet_strokes >= PET_STROKES and now - self.pet_turned < 1.0:
             self.pet_until = now + 0.9
 
     def start_drag(self, point, screen_point):
@@ -1937,6 +1946,7 @@ class JennaApp:
         for i in (0, 1):
             kick = -(self.win_vel[i] - previous[i]) / 750.0 * 9.0
             self.chest_speed[i] += self.clamp(kick, -7.0, 7.0)
+            self.skirt_speed[i] += self.clamp(kick * 0.7, -5.0, 5.0)
         left = dt
         while left > 0:
             s = min(0.005, left)
@@ -1945,6 +1955,8 @@ class JennaApp:
                 self.spring[i] += self.speed[i] * s
                 self.chest_speed[i] += (-self.chest_pos[i] * 170.0 - self.chest_speed[i] * 7.0) * s
                 self.chest_pos[i] = self.clamp(self.chest_pos[i] + self.chest_speed[i] * s, -1.2, 1.2)
+                self.skirt_speed[i] += ((target[i] - self.skirt_pos[i]) * 55.0 - self.skirt_speed[i] * 4.0) * s
+                self.skirt_pos[i] = self.clamp(self.skirt_pos[i] + self.skirt_speed[i] * s, -1.2, 1.2)
             left -= s
 
     def stop_drag(self):
@@ -2134,7 +2146,11 @@ class JennaApp:
         action.toggled.connect(self.set_sounds)
         look = self.config.get("look") or (
             {"top": "work"} if self.config.get("outfit") == "work" else {})
+        if look and not self.config.get("skirt_by_default"):   # один раз: юбка в складку вместо «без юбки»
+            look = dict(look, skirt="pleated")
+        self.config["skirt_by_default"] = True
         self.set_look(look, animate=False)
+        save_json(CONFIG_PATH, self.config)
 
     def set_sounds(self, value):
         self.config["sounds"] = bool(value)
@@ -2186,10 +2202,10 @@ class JennaApp:
         picture, started = self.change
         return picture, (time.monotonic() - started) / jenna_looks.CHANGE_SECONDS, self.scale, PAD
 
-    def feel(self):
+    def feel(self, chain=False):
         """Ойкает, если звуки включены и она сейчас не говорит."""
         if self.config.get("sounds", True) and not self.speaking:
-            if self.voice_of_feelings.play():
+            if self.voice_of_feelings.play(chain=chain):
                 self.quiet_until = max(self.quiet_until, time.monotonic() + 0.8)   # себя не слушает
 
     def set_size(self, key):

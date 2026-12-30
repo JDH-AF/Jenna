@@ -5,6 +5,7 @@ import random
 import re
 import sys
 import time
+import wave
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath
@@ -13,6 +14,7 @@ CHANGE_SECONDS = 0.8
 
 # вещь -> (раздел, надеть, снять, ответ при «надень», ответ при «сними»)
 THINGS = [("шарф", "scarf", "orange", "none", "Замоталась.", "Сняла шарф."),
+          ("бант", "bow", "on", "none", "Завязала бантик.", "Сняла бантик."),
           ("шапк|колпак", "hat", "santa", "none", "Надела.", "Сняла шапку."),
           ("юбк", "skirt", "pleated", "none", "Надела юбку.", "Сняла юбку."),
           ("чулк|гольф|кед|кроссовк|обувь", "legs", "stockings", "bare", "Обулась.", "Хожу босиком."),
@@ -83,23 +85,37 @@ class Sounds:
     """Короткие «ой» и «ах»: WAV из character/sounds. envelope даёт громкость по кусочкам для рта."""
     NAMES = ("ah", "oh")
     PAUSE = 1.2                                      # не чаще, чем раз в столько секунд
+    PET_GAP = (2.0, 3.0)                             # тишина между звуками при поглаживании
 
     def __init__(self, folder, envelope=None, step=0.05):
         self.folder, self.envelope, self.step = folder, envelope, step
         self.last, self.sound = -10.0, None          # что звучит: (начало, громкости)
+        self.until, self.previous = -10.0, None      # когда кончится звук и какой это был
+        self.gap = 0.0                               # тишина после него, пока гладят
 
     def choose(self):
         files = [self.folder / f"{name}.wav" for name in self.NAMES]
         files = [f for f in files if f.exists()]
-        return random.choice(files) if files else None
+        fresh = [f for f in files if f != self.previous]    # по очереди, без повтора подряд
+        return random.choice(fresh or files) if files else None
 
-    def play(self, now=None):
-        """Любой из двух звуков: и когда гладят, и когда падает."""
+    @staticmethod
+    def length(path):
+        try:
+            with wave.open(str(path)) as sound:
+                return sound.getnframes() / sound.getframerate()
+        except (OSError, EOFError, wave.Error):
+            return 0.6
+
+    def play(self, now=None, chain=False):
+        """chain: следующий звук сразу, как кончился прежний (пока гладят)."""
         now = time.monotonic() if now is None else now
         path = self.choose()
-        if path is None or now - self.last < self.PAUSE:
+        busy = now < self.until + self.gap if chain else now - self.last < self.PAUSE
+        if path is None or busy:
             return False
-        self.last = now
+        self.last, self.previous, self.until = now, path, now + self.length(path)
+        self.gap = random.uniform(*self.PET_GAP)
         loud = self.envelope(path) if self.envelope else None
         self.start(path)
         self.sound = (now, loud) if loud else None
