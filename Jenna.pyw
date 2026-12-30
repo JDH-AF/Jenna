@@ -35,7 +35,7 @@ if sys.platform == "win32" and importlib.util.find_spec("torch") is not None:
         pass
 try:
     from PySide6.QtCore import QLockFile, QObject, QPointF, Qt, QTimer, Signal
-    from PySide6.QtGui import (QFontMetricsF, QActionGroup, QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath,
+    from PySide6.QtGui import (QFontMetricsF, QActionGroup, QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPixmap,
                                QPen, QTextCharFormat, QTextCursor)
     from PySide6.QtWidgets import (QInputDialog, QApplication, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
                                    QPushButton, QTextEdit, QVBoxLayout, QWidget)
@@ -52,6 +52,7 @@ from jenna_render import Character, POSES, REST
 import jenna_fast
 import jenna_extra
 import jenna_download
+import jenna_looks
 import jenna_brains
 import jenna_system
 import jenna_setup
@@ -1495,7 +1496,10 @@ class Avatar(QWidget):
         p = QPainter(self)
         p.scale(self.app.scale, self.app.scale)
         p.translate(PAD)
-        self.app.character.paint(p, self.app.pose)
+        if self.app.change is None:
+            self.app.character.paint(p, self.app.pose)
+        else:
+            jenna_looks.paint_change(p, self.app.character, self.app.pose, *self.app.change_state())
         text = self.app.label_text
         if text:                                 # полупрозрачная подпись у головы
             font = QFont("Segoe UI", 13)
@@ -1596,6 +1600,8 @@ class JennaApp:
         self.arms = {side: [0.0, 0.0, 0] for side in "lr"}
         self.next_fidget = time.monotonic() + random.uniform(30, 70)
         self.download = None              # идущая загрузка модели
+        self.change = None                # идущее переодевание: (прежний вид, начало)
+        self.voice_of_feelings = jenna_looks.Sounds(ROOT / "character" / "sounds", loudness, LIP_STEP)
         self.pull_angle = 0.0
 
         # список игр и программ собирается заранее, чтобы первая команда не ждала
@@ -1642,19 +1648,8 @@ class JennaApp:
         group.addAction(self.cloud_action)
         if self.config.get("cloud"):
             self.cloud_action.setChecked(True)
-        if self.character.outfits:
-            looks = self.menu.addMenu("Образы")
-            self.outfit_actions, wardrobe = {}, QActionGroup(looks)
-            current = self.config.get("outfit", "standard")
-            if current not in self.character.outfits:
-                current = "standard"
-            for key, outfit in self.character.outfits.items():
-                action = looks.addAction("", lambda k=key: self.set_outfit(k))
-                self.mark(action, outfit.get("title", key))
-                wardrobe.addAction(action)
-                self.outfit_actions[key] = action
-            self.set_outfit(current)
-
+        if self.character.wardrobe:
+            self.build_wardrobe(self.menu.addMenu("Гардероб"))
         sizes = self.menu.addMenu("Размер")
         self.size_actions, rulers = {}, QActionGroup(sizes)
         for key, (title, factor) in SIZES.items():
@@ -1780,6 +1775,9 @@ class JennaApp:
                 t = now - self.talk_started
                 level = max(0.08, abs(math.sin(t * 11.0)) * (0.65 + 0.35 * math.sin(t * 4.3)))
             mouth = level
+        felt = self.voice_of_feelings.level(now)
+        if felt is not None:
+            mouth = max(mouth, felt)          # ойкает: рот открывается по звуку
         self.mouth = mouth
         self.update_gaze(dt)
         self.update_pull(dt)
@@ -1787,7 +1785,10 @@ class JennaApp:
         if not self.window.isVisible():
             return                              # спряталась: не рисуем
         gesturing = self.update_arms(now, dt)
-        moving = gesturing or self.dragging or self.falling or self.blinking or self.talking or \
+        changing = self.change is not None
+        if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
+            self.change = None                  # последний кадр смены ещё нарисуется
+        moving = changing or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
             max(map(abs, self.spring + self.chest_pos)) > 0.02
         if not moving and now - self.last_paint < self.paint_every - 0.004:
             return
@@ -1858,6 +1859,8 @@ class JennaApp:
             return
         self.pet_travel += abs(x - last_x)
         if self.pet_travel > 70:
+            if now >= self.pet_until:
+                self.feel()
             self.pet_until = now + 0.9
 
     def start_drag(self, point, screen_point):
@@ -1963,6 +1966,8 @@ class JennaApp:
         y += speed * dt
         if y >= floor:
             y = floor
+            if speed > 500:
+                self.feel()
             if speed > 600:                  # с высоты чуть подпрыгивает
                 self.fall_speed = -speed * 0.22
             else:
@@ -2111,21 +2116,81 @@ class JennaApp:
         action.toggled.connect(show)
         show(action.isChecked())
 
-    def set_outfit(self, key):
-        """Переключает образ и запоминает его."""
+    def build_wardrobe(self, menu):
+        """Вещи по разделам."""
+        self.item_actions = {}
+        for slot, section in self.character.wardrobe.items():
+            sub = menu.addMenu(section["title"])
+            group = QActionGroup(sub)
+            for key, item in section["items"].items():
+                action = sub.addAction("", lambda s=slot, k=key: self.set_look({s: k}))
+                self.mark(action, item["title"])
+                group.addAction(action)
+                self.item_actions[slot, key] = action
+        menu.addSeparator()
+        action = menu.addAction("")
+        self.mark(action, "Звуки, когда гладят и когда падает")
+        action.setChecked(bool(self.config.get("sounds", True)))
+        action.toggled.connect(self.set_sounds)
+        look = self.config.get("look") or (
+            {"top": "work"} if self.config.get("outfit") == "work" else {})
+        self.set_look(look, animate=False)
+
+    def set_sounds(self, value):
+        self.config["sounds"] = bool(value)
+        save_json(CONFIG_PATH, self.config)
+
+    def current_look(self):
+        """Что надето: по одной вещи на раздел, неизвестные заменяются обычными."""
+        standard = self.character.looks["standard"]["items"]
+        worn = dict(standard, **self.character.look)
+        return {slot: key if key in self.character.wardrobe[slot]["items"] else standard[slot]
+                for slot, key in worn.items() if slot in self.character.wardrobe}
+
+    def set_look(self, items, animate=True):
+        """Переодевает (часть вещей или все), показывает смену и запоминает."""
+        old = self.current_look()
+        new = dict(old, **{k: v for k, v in items.items() if k in old})
+        new = {slot: key if key in self.character.wardrobe[slot]["items"] else old[slot] for slot, key in new.items()}
+        animate = animate and new != old and self.window.isVisible()
+        before = self.snapshot() if animate else None
         try:
-            self.character.wear(key)
+            self.character.wear(new)
         except FileNotFoundError as exc:
-            messagebox.showerror("Образ не открылся", str(exc))
-            key = self.config.get("outfit", "standard")
-            self.character.wear("standard")
-        self.outfit_actions[key].setChecked(True)
-        if self.config.get("outfit", "standard") != key:
-            self.config["outfit"] = key
+            messagebox.showerror("Не получилось переодеться", str(exc))
+            new, before = self.current_look(), None
+        if before is not None:
+            self.change = (before, time.monotonic())
+        for (slot, key), action in self.item_actions.items():
+            action.setChecked(new.get(slot) == key)
+        if self.config.get("look") != new:
+            self.config["look"] = new
             save_json(CONFIG_PATH, self.config)
         self.last_paint = 0.0
-        if getattr(self, "window", None) is not None:
-            self.window.update()
+        self.window.update()
+
+    def snapshot(self):
+        """Картинка того, как она выглядит сейчас: из неё «уходит» прежняя одежда."""
+        ratio = self.window.devicePixelRatioF()
+        picture = QPixmap(round(self.window.width() * ratio), round(self.window.height() * ratio))
+        picture.setDevicePixelRatio(ratio)
+        picture.fill(Qt.transparent)
+        p = QPainter(picture)
+        p.scale(self.scale, self.scale)
+        p.translate(PAD)
+        self.character.paint(p, self.pose)
+        p.end()
+        return picture
+
+    def change_state(self):
+        picture, started = self.change
+        return picture, (time.monotonic() - started) / jenna_looks.CHANGE_SECONDS, self.scale, PAD
+
+    def feel(self):
+        """Ойкает, если звуки включены и она сейчас не говорит."""
+        if self.config.get("sounds", True) and not self.speaking:
+            if self.voice_of_feelings.play():
+                self.quiet_until = max(self.quiet_until, time.monotonic() + 0.8)   # себя не слушает
 
     def set_size(self, key):
         """Меняет размер: ноги и середина остаются на месте."""
@@ -2134,6 +2199,7 @@ class JennaApp:
         self.scale = SIZES[key][1]
         self.canvas_size = tuple(round(v * self.scale) for v in self.character.size)
         self.feet = round(self.character.feet * self.scale)
+        self.change = None
         self.window.resize_to(self.scale)
         self.character.set_detail(self.scale, self.window.devicePixelRatioF())
         self.hop_base, self.falling = None, False
@@ -2284,6 +2350,16 @@ class JennaApp:
         self.gesture("wave", 3.0)
         later(2500, self.quit)
         return "Пока-пока!"
+
+    def change_clothes(self, wish):
+        """Переодевание по просьбе. Возвращает ответ."""
+        if not self.character.wardrobe:
+            return "Переодеться не во что."
+        if "look" in wish:                       # «разденься» или «оденься»
+            self.set_look(self.character.looks[wish["look"]]["items"])
+        else:
+            self.set_look(wish["items"])
+        return wish["say"]
 
     def wait_local_model(self, limit=150):
         deadline = time.monotonic() + limit
@@ -2549,6 +2625,9 @@ class JennaApp:
             action = jenna_system.command(history[-1]["content"], self.config.get("modules", []))
             if action:
                 return self.system_action(action)
+            clothes = jenna_looks.command(history[-1]["content"])
+            if clothes:
+                return self.on_main(lambda: self.change_clothes(clothes))
             extra = jenna_extra.command(history[-1]["content"])
             if extra:
                 answer = self.extra_action(extra)

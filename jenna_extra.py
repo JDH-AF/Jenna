@@ -13,7 +13,6 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ElementTree
-from pathlib import Path
 
 # свои фразы: (что сказать целиком, что она ответит). Новые добавляются строкой ниже.
 PHRASES = [(r"(?:а )?яндекс это(?: что| кто)?", "Контора долбаёбов.")]
@@ -24,6 +23,16 @@ NEWS_SECONDS = 15 * 60                       # GDELT обновляется ра
 # запасные RSS-ленты на случай, когда GDELT не отвечает. Свои можно задать в config.json: "news_feeds"
 FEEDS = {"BO": ["https://www.belta.by/rss"],
          "RS": ["https://lenta.ru/rss", "https://tass.ru/rss/v2.xml"]}
+# для стран без своей ленты: из общих лент берутся заголовки, где эта страна упомянута
+MENTIONS = {"UP": "украин|киев", "KZ": "казах|астан", "PL": "польш|польск|поляк|варшав", "LH": "литв|литов|вильнюс",
+            "LG": "латви|латыш|риг[аеиу]\\b", "EN": "эстон|таллин", "GM": "герман|немец|берлин|фрг",
+            "US": "сша\\b|американ|вашингтон|трамп", "UK": "британ|англи|лондон", "FR": "франц|париж",
+            "IT": "итали|итальян|рим[ае]?\\b", "SP": "испани|испанск|испанц|мадрид", "CH": "кита|пекин",
+            "JA": "япон|токио", "TU": "турц|турецк|турк|анкар|стамбул", "GG": "грузи|грузин|тбилис",
+            "AM": "армени|армян|ереван", "UZ": "узбек|ташкент", "AJ": "азербайдж|баку",
+            "KG": "киргиз|кыргыз|бишкек", "MD": "молдов|молдав|кишин", "TI": "таджик|душанбе",
+            "IS": "израил|тель-авив|иерусалим", "CA": "канад|оттав"}
+_gdelt = {"off_until": 0.0}                   # не ждать недоступный сервис при каждой просьбе
 _news = {}
 # название, как его говорят (начало слова) -> (как писать, код страны в GDELT)
 COUNTRIES = [("белар|белорус", "Беларусь", "BO"), ("росси", "Россия", "RS"), ("украин", "Украина", "UP"),
@@ -298,8 +307,8 @@ def from_gdelt(code, fetch):
     return pick((a.get("title", ""), a.get("domain", "")) for a in data.get("articles", []))
 
 
-def from_feed(url, fetch):
-    """Обычная RSS- или Atom-лента."""
+def from_feed(url, fetch, mention=None):
+    """Обычная RSS- или Atom-лента. mention: оставить только заголовки, где это упомянуто."""
     raw = fetch(url)
     if b"<!DOCTYPE" in raw[:2000] or b"<!ENTITY" in raw:       # не лента или подозрительный файл
         raise ValueError("не RSS")
@@ -309,42 +318,40 @@ def from_feed(url, fetch):
     for item in root.iter():
         if item.tag.split("}")[-1] in ("item", "entry"):
             titles += [(child.text or "", site) for child in item if child.tag.split("}")[-1] == "title"]
+    if mention:
+        titles = [t for t in titles if re.search(rf"\b(?:{mention})", t[0].lower().replace("ё", "е"))]
     return pick(titles, per_site=3)
 
 
 def headlines(code, fetch=fetch_json, now=None, feeds=None, fetch_raw=fetch_text):
-    """До трёх свежих заголовков [(заголовок, сайт)]: сначала GDELT, потом ленты. Ошибки идут в news.log."""
+    """До трёх свежих заголовков [(заголовок, сайт)]: GDELT, потом ленты. OSError — ничего не ответило."""
     now = time.monotonic() if now is None else now
     saved = _news.get(code)
     if saved and now - saved[0] < NEWS_SECONDS:
         return saved[1]
-    sources = [("GDELT", lambda: from_gdelt(code, fetch))]
-    sources += [(url, lambda url=url: from_feed(url, fetch_raw)) for url in (feeds or FEEDS.get(code, []))]
-    failures = []
-    for name, get in sources:
+    answered, result = False, []
+    if now >= _gdelt["off_until"]:
         try:
-            result = get()
-        except Exception as exc:
-            failures.append(f"{name}: {type(exc).__name__}: {exc}")
-            continue
-        if result:
-            _news[code] = (now, result)
-            log_news(failures)
-            return result
-    log_news(failures)
-    if failures:
-        raise OSError("; ".join(failures))
-    return []
-
-
-def log_news(failures):
-    if not failures:
-        return
-    try:
-        with open(Path(__file__).with_name("news.log"), "a", encoding="utf-8") as out:
-            out.write("".join(f"{datetime.datetime.now():%d.%m %H:%M} {line}\n" for line in failures))
-    except OSError:
-        pass
+            result, answered = from_gdelt(code, fetch), True
+        except Exception:
+            _gdelt["off_until"] = now + NEWS_SECONDS
+    own = feeds or FEEDS.get(code)
+    if not result:
+        found = []
+        for url in own or [u for group in FEEDS.values() for u in group]:
+            try:
+                found += from_feed(url, fetch_raw, None if own else MENTIONS.get(code))
+                answered = True
+            except Exception:
+                continue
+            if own and found:
+                break
+        result = pick(found, per_site=3 if own else 2)
+    if result:
+        _news[code] = (now, result)
+    elif not answered:
+        raise OSError("ни один источник не ответил")
+    return result
 
 
 def news(country, fetch=fetch_json, now=None, feeds=None, fetch_raw=fetch_text):
@@ -356,9 +363,9 @@ def news(country, fetch=fetch_json, now=None, feeds=None, fetch_raw=fetch_text):
     try:
         items = headlines(code, fetch, now, (feeds or {}).get(name), fetch_raw)
     except OSError:
-        return "Не получилось узнать новости. Что именно не так, записано в файле news.log.", []
+        return "Не получилось узнать новости. Проверь интернет или спроси позже.", []
     if not items:
-        return f"Свежих новостей на русском не нашла. Страна: {name}.", []
+        return f"Свежих новостей про эту страну не нашла: {name}.", []
     text = " ".join(f"{number}: {title}." for number, (title, _) in zip(("Первая", "Вторая", "Третья"), items))
     return f"Новости, {name}. {text}", list(dict.fromkeys(site for _, site in items))
 

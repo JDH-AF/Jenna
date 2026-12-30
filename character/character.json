@@ -121,9 +121,9 @@
   },
   {
    "name": "arm_l",
-   "file": "upperarm_l.png",
-   "x": 79.5,
-   "y": 111.5,
+   "file": "items/shirt_l_upperarm.png",
+   "x": 110.5,
+   "y": 113.0,
    "type": "arm",
    "side": "l",
    "pivot": [
@@ -133,21 +133,28 @@
   },
   {
    "name": "forearm_l",
-   "file": "forearm_l.png",
-   "x": 79.5,
-   "y": 111.5,
+   "file": "items/shirt_l_forearm.png",
+   "x": 80.5,
+   "y": 185.0,
    "type": "forearm",
    "side": "l",
    "pivot": [
-    118.5,
-    189.5
-   ]
+    118.99,
+    189.77
+   ],
+   "joint": {
+    "file": "items/shirt_l_joint.png",
+    "x": 111.5,
+    "y": 182.0,
+    "under": "items/shirt_l_under.png",
+    "radius": 9.5
+   }
   },
   {
    "name": "arm_r",
-   "file": "upperarm_r.png",
-   "x": 213.5,
-   "y": 109.5,
+   "file": "items/shirt_r_upperarm.png",
+   "x": 214.5,
+   "y": 111.0,
    "type": "arm",
    "side": "r",
    "pivot": [
@@ -157,15 +164,22 @@
   },
   {
    "name": "forearm_r",
-   "file": "forearm_r.png",
-   "x": 213.5,
-   "y": 109.5,
+   "file": "items/shirt_r_forearm.png",
+   "x": 253.0,
+   "y": 186.0,
    "type": "forearm",
    "side": "r",
    "pivot": [
-    265.5,
-    188.5
-   ]
+    261.26,
+    191.12
+   ],
+   "joint": {
+    "file": "items/shirt_r_joint.png",
+    "x": 253.5,
+    "y": 183.5,
+    "under": "items/shirt_r_under.png",
+    "radius": 9.43
+   }
   },
   {
    "name": "leg_l",
@@ -207,7 +221,15 @@
    "pivot": [
     189,
     250
-   ]
+   ],
+   "tucked": "items/tucked_shirt.png"
+  },
+  {
+   "name": "skirt",
+   "file": null,
+   "x": 0,
+   "y": 0,
+   "type": "skirt"
   },
   {
    "name": "breasts",
@@ -307,6 +329,13 @@
    "type": "head"
   },
   {
+   "name": "hat",
+   "file": null,
+   "x": 0,
+   "y": 0,
+   "type": "head"
+  },
+  {
    "name": "scarf_neck",
    "file": "scarf_neck.png",
    "x": 139.0,
@@ -314,15 +343,488 @@
    "type": "neckwear"
   }
  ],
- "outfits": {
+ "wardrobe": {
+  "top": {
+   "title": "Верх",
+   "items": {
+    "shirt": {
+     "title": "Белая футболка",
+     "layers": {}
+    },
+    "work": {
+     "title": "Длинная майка",
+     "layers": {
+      "torso": {
+       "file": "torso_work.png",
+       "tucked": "items/tucked_work.png"
+      }
+     }
+    },
+    "tank": {
+     "title": "Чёрная майка",
+     "layers": {
+      "torso": {
+       "file": "items/tank.png",
+       "x": 132.0,
+       "y": 117.0,
+       "tucked": "items/tucked_tank.png"
+      },
+      "breasts": {
+       "file": "items/tank_breasts.png",
+       "x": 138.0,
+       "y": 126.5
+      },
+      "arm_l": {
+       "file": "items/bare_l_upperarm.png",
+       "x": 110.5,
+       "y": 113.0,
+       "pivot": [
+        152.3,
+        128.4
+       ]
+      },
+      "forearm_l": {
+       "file": "items/bare_l_forearm.png",
+       "x": 80.5,
+       "y": 185.0,
+       "pivot": [
+        118.41,
+        189.45
+       ],
+       "joint": {
+        "file": "items/bare_l_joint.png",
+        "x": 111.5,
+        "y": 182.5,
+        "under": "items/bare_l_under.png",
+        "radius": 8.84
+       }
+      },
+      "arm_r": {
+       "file": "items/bare_r_upperarm.png",
+       "x": 237.0,
+       "y": 111.0,
+       "pivot": [
+        224.7,
+        122.5
+       ]
+      },
+      "forearm_r": {
+       "file": "items/bare_r_forearm.png",
+       "x": 256.5,
+       "y": 184.0,
+       "pivot": [
+        264.44,
+        189.15
+       ],
+       "joint": {
+        "file": "items/bare_r_joint.png",
+        "x": 257.5,
+        "y": 182.0,
+        "under": "items/bare_r_under.png",
+        "radius": 8.88
+       }
+      },
+      "shoulder_l": null,
+      "shoulder_r": null
+     }
+    },
+    "sport": {
+     "title": "Спортивный топ",
+     "layers": {
+      "torso": {
+       "file": "items/sport.png",
+       "x": 128.0,
+       "y": 117.0,
+       "tucked": "items/tucked_sport.png"
+      },
+      "breasts": {
+       "file": "items/sport_breasts.png",
+       "x": 134.5,
+       "y": 126.5
+      },
+      "arm_l": {
+       "file": "items/bare_l_upperarm.png",
+       "x": 110.5,
+       "y": 113.0,
+       "pivot": [
+        152.3,
+        128.4
+       ]
+      },
+      "forearm_l": {
+       "file": "items/bare_l_forearm.png",
+       "x": 80.5,
+       "y": 185.0,
+       "pivot": [
+        118.41,
+        189.45
+       ],
+       "joint": {
+        "file": "items/bare_l_joint.png",
+        "x": 111.5,
+        "y": 182.5,
+        "under": "items/bare_l_under.png",
+        "radius": 8.84
+       }
+      },
+      "arm_r": {
+       "file": "items/bare_r_upperarm.png",
+       "x": 237.0,
+       "y": 111.0,
+       "pivot": [
+        224.7,
+        122.5
+       ]
+      },
+      "forearm_r": {
+       "file": "items/bare_r_forearm.png",
+       "x": 256.5,
+       "y": 184.0,
+       "pivot": [
+        264.44,
+        189.15
+       ],
+       "joint": {
+        "file": "items/bare_r_joint.png",
+        "x": 257.5,
+        "y": 182.0,
+        "under": "items/bare_r_under.png",
+        "radius": 8.88
+       }
+      },
+      "shoulder_l": null,
+      "shoulder_r": null
+     },
+     "flags": [
+      "hips_over"
+     ]
+    },
+    "santa": {
+     "title": "Новогоднее платье",
+     "layers": {
+      "torso": {
+       "file": "items/santa.png",
+       "x": 115.0,
+       "y": 116.0,
+       "tucked": "items/tucked_santa.png"
+      },
+      "breasts": {
+       "file": "items/santa_breasts.png",
+       "x": 139.5,
+       "y": 138.5
+      },
+      "arm_l": {
+       "file": "items/bare_l_upperarm.png",
+       "x": 110.5,
+       "y": 113.0,
+       "pivot": [
+        152.3,
+        128.4
+       ]
+      },
+      "forearm_l": {
+       "file": "items/bare_l_forearm.png",
+       "x": 80.5,
+       "y": 185.0,
+       "pivot": [
+        118.41,
+        189.45
+       ],
+       "joint": {
+        "file": "items/bare_l_joint.png",
+        "x": 111.5,
+        "y": 182.5,
+        "under": "items/bare_l_under.png",
+        "radius": 8.84
+       }
+      },
+      "arm_r": {
+       "file": "items/bare_r_upperarm.png",
+       "x": 237.0,
+       "y": 111.0,
+       "pivot": [
+        224.7,
+        122.5
+       ]
+      },
+      "forearm_r": {
+       "file": "items/bare_r_forearm.png",
+       "x": 256.5,
+       "y": 184.0,
+       "pivot": [
+        264.44,
+        189.15
+       ],
+       "joint": {
+        "file": "items/bare_r_joint.png",
+        "x": 257.5,
+        "y": 182.0,
+        "under": "items/bare_r_under.png",
+        "radius": 8.88
+       }
+      },
+      "shoulder_l": null,
+      "shoulder_r": null
+     }
+    },
+    "bikini": {
+     "title": "Только бельё",
+     "layers": {
+      "torso": {
+       "file": "items/bikini.png",
+       "x": 126.0,
+       "y": 116.0,
+       "tucked": "items/tucked_bikini.png"
+      },
+      "breasts": {
+       "file": "items/bikini_breasts.png",
+       "x": 127.0,
+       "y": 123.0
+      },
+      "arm_l": {
+       "file": "items/bare_l_upperarm.png",
+       "x": 110.5,
+       "y": 113.0,
+       "pivot": [
+        152.3,
+        128.4
+       ]
+      },
+      "forearm_l": {
+       "file": "items/bare_l_forearm.png",
+       "x": 80.5,
+       "y": 185.0,
+       "pivot": [
+        118.41,
+        189.45
+       ],
+       "joint": {
+        "file": "items/bare_l_joint.png",
+        "x": 111.5,
+        "y": 182.5,
+        "under": "items/bare_l_under.png",
+        "radius": 8.84
+       }
+      },
+      "arm_r": {
+       "file": "items/bare_r_upperarm.png",
+       "x": 237.0,
+       "y": 111.0,
+       "pivot": [
+        224.7,
+        122.5
+       ]
+      },
+      "forearm_r": {
+       "file": "items/bare_r_forearm.png",
+       "x": 256.5,
+       "y": 184.0,
+       "pivot": [
+        264.44,
+        189.15
+       ],
+       "joint": {
+        "file": "items/bare_r_joint.png",
+        "x": 257.5,
+        "y": 182.0,
+        "under": "items/bare_r_under.png",
+        "radius": 8.88
+       }
+      },
+      "shoulder_l": null,
+      "shoulder_r": null
+     },
+     "flags": [
+      "hips_over"
+     ]
+    }
+   }
+  },
+  "skirt": {
+   "title": "Юбка",
+   "items": {
+    "none": {
+     "title": "Без юбки",
+     "layers": {}
+    },
+    "pleated": {
+     "title": "В складку",
+     "layers": {
+      "skirt": {
+       "file": "items/skirt_pleated.png",
+       "x": 100.0,
+       "y": 231
+      }
+     }
+    },
+    "belts": {
+     "title": "С ремешками",
+     "layers": {
+      "skirt": {
+       "file": "items/skirt_belts.png",
+       "x": 100.0,
+       "y": 231
+      }
+     }
+    },
+    "santa": {
+     "title": "Новогодняя",
+     "layers": {
+      "skirt": {
+       "file": "items/skirt_santa_skirt.png",
+       "x": 100.0,
+       "y": 231
+      }
+     }
+    }
+   }
+  },
+  "panties": {
+   "title": "Трусики",
+   "items": {
+    "black": {
+     "title": "Чёрные",
+     "layers": {}
+    },
+    "orange": {
+     "title": "С оранжевым",
+     "layers": {
+      "hips": {
+       "file": "items/panties_orange.png",
+       "x": 137.5,
+       "y": 234.0
+      }
+     }
+    },
+    "lace": {
+     "title": "Кружевные",
+     "layers": {
+      "hips": {
+       "file": "items/panties_lace.png",
+       "x": 137.5,
+       "y": 234.0
+      }
+     }
+    }
+   }
+  },
+  "legs": {
+   "title": "Ноги",
+   "items": {
+    "stockings": {
+     "title": "Чулки и кеды",
+     "layers": {}
+    },
+    "fishnet": {
+     "title": "Сетка и кеды",
+     "layers": {
+      "leg_l": {
+       "file": "items/fishnet_leg_l.png",
+       "x": 111.0,
+       "y": 245.5
+      },
+      "leg_r": {
+       "file": "items/fishnet_leg_r.png",
+       "x": 197.5,
+       "y": 244.5
+      }
+     }
+    },
+    "bare": {
+     "title": "Босиком",
+     "layers": {
+      "leg_l": {
+       "file": "items/bare_leg_l.png",
+       "x": 118.5,
+       "y": 245.5
+      },
+      "leg_r": {
+       "file": "items/bare_leg_r.png",
+       "x": 194.0,
+       "y": 244.5
+      }
+     }
+    }
+   }
+  },
+  "scarf": {
+   "title": "Шарф",
+   "items": {
+    "orange": {
+     "title": "Оранжевый",
+     "layers": {}
+    },
+    "teal": {
+     "title": "Бирюзовый",
+     "layers": {
+      "scarf_neck": {
+       "file": "items/teal_scarf_neck.png",
+       "x": 140.5,
+       "y": 96.5
+      },
+      "scarf_l": {
+       "file": "items/teal_scarf_l.png",
+       "x": 52.0,
+       "y": 123.5
+      },
+      "scarf_r": {
+       "file": "items/teal_scarf_r.png",
+       "x": 220.5,
+       "y": 123.5
+      }
+     }
+    },
+    "none": {
+     "title": "Без шарфа",
+     "layers": {
+      "scarf_l": null,
+      "scarf_r": null,
+      "scarf_neck": null
+     }
+    }
+   }
+  },
+  "hat": {
+   "title": "Шапка",
+   "items": {
+    "none": {
+     "title": "Без шапки",
+     "layers": {}
+    },
+    "santa": {
+     "title": "Новогодняя",
+     "layers": {
+      "hat": {
+       "file": "items/hat_santa.png",
+       "x": 128.0,
+       "y": -9.0
+      }
+     }
+    }
+   }
+  }
+ },
+ "looks": {
   "standard": {
    "title": "Стандарт",
-   "layers": {}
+   "items": {
+    "top": "shirt",
+    "skirt": "none",
+    "panties": "black",
+    "legs": "stockings",
+    "scarf": "orange",
+    "hat": "none"
+   }
   },
-  "work": {
-   "title": "Рабочий",
-   "layers": {
-    "torso": "torso_work.png"
+  "underwear": {
+   "title": "Только бельё",
+   "items": {
+    "top": "bikini",
+    "skirt": "none",
+    "panties": "black",
+    "legs": "bare",
+    "scarf": "none",
+    "hat": "none"
    }
   }
  }

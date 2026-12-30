@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform
 
 SCALE = 0.5          # картинки слоёв вдвое крупнее экрана: чётко и на 150-200% масштабе
 STRIP = 10           # высота полоски (в пикселях картинки) для гибких волос и шарфа
@@ -32,11 +32,24 @@ class Layer:
         self.folder = folder
         self.__dict__.update(data)
         self.kind = data["type"]
-        self.load(self.file)
+        self.base = dict(data)               # как слой выглядит без переодевания
+        self.shown = False
+        self.load()
 
-    def load(self, file, detail=1.0):
-        """detail < 1: картинка заранее уменьшается с усреднением, иначе мелкая Дженна рябит."""
+    def load(self, change=False, detail=1.0):
+        """change: что заменить ({"file", "x", "y", "pivot"}); None — слой убрать; False — как обычно.
+        detail < 1: картинка заранее уменьшается с усреднением, иначе мелкая Дженна рябит."""
+        data = dict(self.base, **(change or {}))
+        self.__dict__.update(data)
+        file = None if change is None else data["file"]
+        self.shown = bool(file)
+        if not file:
+            self.pix, self.w, self.h, self.sx, self.sy = QPixmap(), 0, 0, 1, 1
+            return
         self.pix = QPixmap(str(self.folder / file))
+        joint = data.get("joint")            # накладка на локоть
+        self.cap = (QPixmap(str(self.folder / joint["file"])), joint,
+                    QPixmap(str(self.folder / joint["under"]))) if joint else None
         if self.pix.isNull():
             raise FileNotFoundError(f"Не открывается слой {file}")
         self.w, self.h = self.pix.width() * SCALE, self.pix.height() * SCALE
@@ -59,18 +72,25 @@ class Character:
         data = json.loads(path.read_text(encoding="utf-8"))
         self.size = tuple(data["size"])
         self.neck = data.get("neck", [self.size[0] / 2, self.size[1] * 0.2])
-        self.detail, self.outfit = 1.0, None
+        self.folder = folder
+        self.detail, self.look, self.flags = 1.0, {}, set()
+        self.wardrobe, self.looks = data.get("wardrobe", {}), data.get("looks", {})
         self.layers = [Layer(folder, item) for item in data["layers"]]
         legs = [l for l in self.layers if l.kind == "leg"] or self.layers
         self.feet = int(round(max(self.visible_bottom(l) for l in legs)))
-        self.outfits = data.get("outfits", {})   # образы: какие слои чем заменить
         self.closed = data.get("closed_eyes", {})
         self.eyes = self.prepare_eyes()
 
-    def wear(self, outfit):
-        """Переодевает: слои из образа берут свою картинку, остальные — обычную."""
-        self.outfit = outfit
-        self.reload()
+    def wear(self, look):
+        """Переодевает. look: {раздел гардероба: вещь}; чего нет, то остаётся обычным."""
+        before = self.look
+        self.look = dict(look)
+        try:
+            self.reload()
+        except FileNotFoundError:
+            self.look = before
+            self.reload()
+            raise
 
     def set_detail(self, size, pixel_ratio):
         """Подгоняет чёткость слоёв под размер на экране."""
@@ -80,9 +100,19 @@ class Character:
             self.reload()
 
     def reload(self):
-        swap = self.outfits.get(self.outfit, {}).get("layers", {})
+        swap, self.flags = {}, set()
+        for slot, key in self.look.items():
+            item = self.wardrobe.get(slot, {}).get("items", {}).get(key, {})
+            swap.update(item.get("layers", {}))
+            self.flags.update(item.get("flags", ()))
+        skirt = swap.get("skirt")            # под юбку верх заправляется
         for layer in self.layers:
-            layer.load(swap.get(layer.name, layer.file), self.detail)
+            change = swap.get(layer.name, False)
+            if skirt and layer.kind == "torso" and change is not None:
+                tucked = (change or layer.base).get("tucked")
+                if tucked:
+                    change = dict(change or {}, file=tucked)
+            layer.load(change, self.detail)
         self.eyes = self.prepare_eyes()
 
     @staticmethod
@@ -173,20 +203,47 @@ class Character:
             calm = max(0.0, 1.0 - abs(elbow) / 60.0)        # скрещённые руки не болтаются
             return swing * calm + side * shoulder, (-h * 8.0 + side * max(0.0, -v) * 14.0) * calm + side * elbow
 
+        skirt = any(l.kind == "skirt" and l.shown for l in self.layers)
+        panties = None                        # с открытым животом бельё рисуется поверх него
+
         def forearm(layer):
             shoulder, elbow = arm_turn(layer.side)
             upper = next(l for l in self.layers if l.kind == "arm" and l.side == layer.side)
             p.save()
             p.translate(0, head_dy * 0.7)
             self.turn(p, upper.pivot, shoulder)
+            if layer.cap:
+                patch, place, under = layer.cap
+                area = QRectF(place["x"], place["y"], patch.width() * SCALE, patch.height() * SCALE)
+                # сустав: подложка цвета обводки, поверх неё снова конец плеча
+                circle = QPainterPath()
+                circle.addEllipse(QPointF(*layer.pivot), place["radius"], place["radius"])
+                p.drawPixmap(area, under, QRectF(under.rect()))
+                p.save()
+                p.setClipPath(circle, Qt.IntersectClip)
+                upper.draw(p)
+                p.restore()
+            p.save()
             self.turn(p, layer.pivot, elbow)
             layer.draw(p)
+            p.restore()
+            if layer.cap:                      # накладка без линий, повёрнута на половину сгиба
+                self.turn(p, layer.pivot, elbow / 2)
+                p.drawPixmap(area, patch, QRectF(patch.rect()))
             p.restore()
 
         for index, layer in enumerate(self.layers):
             kind = layer.kind
+            if kind == "body" and "hips_over" in self.flags:
+                panties = layer
+                continue
+            if kind == "skirt" and panties is not None:
+                panties.draw(p)
+                panties = None
             p.save()
-            if kind == "hair":
+            if not layer.shown and kind != "forearm":
+                pass
+            elif kind == "hair":
                 p.translate(0, head_dy)
                 self.bend(p, layer, t, h * 26, v, 1.9)
             elif kind == "scarf":
@@ -203,8 +260,15 @@ class Character:
                 p.translate(0, head_dy * 0.7)
                 self.turn(p, layer.pivot, arm_turn(layer.side)[0])
                 layer.draw(p)
+            elif kind == "skirt":
+                top = QPointF(layer.x + layer.w / 2, layer.y)
+                p.translate(top)
+                p.shear(-h * 0.07, 0)                  # подол отстаёт при переносе
+                p.scale(1.0, 1.0 - max(0.0, v) * 0.04)
+                p.translate(-top)
+                layer.draw(p)
             elif kind == "forearm":
-                front = arms.get(layer.side, REST)[2]
+                front = arms.get(layer.side, REST)[2] or (1 if skirt else 0)   # кисти поверх юбки
                 if front:
                     waiting[front].append(layer)
                 else:
