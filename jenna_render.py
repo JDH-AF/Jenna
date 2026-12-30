@@ -57,7 +57,56 @@ class Layer:
             self.pix = self.pix.scaled(max(1, round(self.pix.width() * detail)),
                                        max(1, round(self.pix.height() * detail)),
                                        Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        fit = data.get("fit")
+        if fit:
+            self.fit_to(fit)
         self.sx, self.sy = self.w / self.pix.width(), self.h / self.pix.height()   # точка картинки -> спрайт
+
+    def fit_to(self, fit):
+        """Посадка вещи: cut — срезать сверху, top_w и depth — ширина верхней части,
+        dx, dy, sx, sy — сдвиг и размер всего слоя (от центра)."""
+        cut, top_w, depth = fit.get("cut", 0.0), fit.get("top_w", 1.0), fit.get("depth", 0.4)
+        keep = fit.get("keep", 0.0)                        # доля середины, которую обрезка не трогает
+        if cut > 0 or top_w != 1.0:
+            pw, ph = self.pix.width(), self.pix.height()
+            unit = ph / self.h                                  # точек картинки в точке экрана
+            wide = int(math.ceil(pw * max(1.0, top_w)))
+            out = QPixmap(wide, ph)
+            out.fill(Qt.transparent)
+            q = QPainter(out)
+            q.setRenderHint(QPainter.SmoothPixmapTransform)
+            edge = min(ph, int(round(cut * unit)))
+            if keep > 0:
+                q.drawPixmap(QRectF((wide - pw * keep) / 2, 0, pw * keep, edge), self.pix,
+                             QRectF(pw * (1 - keep) / 2, 0, pw * keep, edge))
+            for row in range(edge, ph):
+                near = min(1.0, row / max(1.0, ph * depth))     # 0 у верха, 1 ниже глубины
+                width = pw * (top_w + (1.0 - top_w) * near * near * (3 - 2 * near))
+                radius = 14.0 * unit                            # скруглить углы среза
+                if cut > 0 and row < edge + radius:
+                    up = 1.0 - (row - edge) / radius
+                    width -= 2 * radius * (1.0 - math.sqrt(max(0.0, 1.0 - up * up)))
+                q.drawPixmap(QRectF((wide - width) / 2, row, width, 1), self.pix, QRectF(0, row, pw, 1))
+            q.end()
+            extra = self.w * (wide / pw - 1.0)
+            self.pix, self.x, self.w = out, self.x - extra / 2, self.w + extra
+        sx, sy, dx, dy = fit.get("sx", 1.0), fit.get("sy", 1.0), fit.get("dx", 0.0), fit.get("dy", 0.0)
+        cx, cy = self.x + self.w / 2, self.y + self.h / 2
+
+        def move(x, y):
+            return cx + (x - cx) * sx + dx, cy + (y - cy) * sy + dy
+
+        self.x, self.y = move(self.x, self.y)
+        self.w, self.h = self.w * sx, self.h * sy
+        if "pivot" in self.__dict__:
+            self.pivot = list(move(*self.pivot))
+        if self.kind == "forearm" and self.cap:                 # накладка на локоть едет вместе
+            patch, place, under = self.cap
+            x, y = move(place["x"], place["y"])
+            size = max(1, round(patch.width() * sx)), max(1, round(patch.height() * sy))
+            scaled = lambda pix: pix.scaled(*size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            place = dict(place, x=x, y=y, radius=place["radius"] * (sx + sy) / 2)
+            self.cap = (scaled(patch), place, scaled(under))
 
     def draw(self, p):
         p.drawPixmap(QRectF(self.x, self.y, self.w, self.h), self.pix, QRectF(self.pix.rect()))
@@ -76,6 +125,7 @@ class Character:
         self.detail, self.look, self.flags = 1.0, {}, set()
         self.wardrobe, self.looks = data.get("wardrobe", {}), data.get("looks", {})
         self.layers = [Layer(folder, item) for item in data["layers"]]
+        self.order = list(self.layers)       # порядок из файла; вещи могут его менять полем "z"
         legs = [l for l in self.layers if l.kind == "leg"] or self.layers
         self.feet = int(round(max(self.visible_bottom(l) for l in legs)))
         self.closed = data.get("closed_eyes", {})
@@ -106,13 +156,16 @@ class Character:
             swap.update(item.get("layers", {}))
             self.flags.update(item.get("flags", ()))
         skirt = swap.get("skirt")            # под юбку верх заправляется
-        for layer in self.layers:
+        depth = {}
+        for index, layer in enumerate(self.order):
             change = swap.get(layer.name, False)
+            depth[layer] = index + (change or {}).get("z", 0) * 1.01
             if skirt and layer.kind == "torso" and change is not None:
-                tucked = (change or layer.base).get("tucked")
+                tucked = dict(layer.base, **(change or {})).get("tucked")
                 if tucked:
                     change = dict(change or {}, file=tucked)
             layer.load(change, self.detail)
+        self.layers = sorted(self.order, key=depth.get)
         self.eyes = self.prepare_eyes()
 
     @staticmethod

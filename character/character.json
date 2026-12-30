@@ -363,14 +363,61 @@
    "items": {
     "shirt": {
      "title": "Белая футболка",
-     "layers": {}
+     "layers": {
+      "torso": {
+       "fit": {
+        "sx": 0.99,
+        "sy": 0.99
+       }
+      },
+      "collar": {
+       "fit": {
+        "dx": -0.32,
+        "dy": 1.6
+       }
+      },
+      "neck_base": {
+       "fit": {
+        "dx": -0.96,
+        "dy": 3.2
+       }
+      }
+     }
     },
     "work": {
      "title": "Длинная майка",
      "layers": {
       "torso": {
        "file": "torso_work.png",
-       "tucked": "items/tucked_work.png"
+       "tucked": "items/tucked_work.png",
+       "fit": {
+        "dx": 0.63,
+        "dy": 0.08
+       }
+      },
+      "neck_base": {
+       "fit": {
+        "dx": -0.64,
+        "dy": 6.72
+       }
+      },
+      "shoulder_l": {
+       "fit": {
+        "dx": 1.92,
+        "dy": -1.28
+       }
+      },
+      "collar": {
+       "fit": {
+        "dx": -0.96,
+        "dy": 0.32
+       }
+      },
+      "breasts": {
+       "fit": {
+        "dx": 2.77,
+        "dy": -0.42
+       }
       }
      }
     },
@@ -381,12 +428,25 @@
        "file": "items/tank.png",
        "x": 132.0,
        "y": 117.0,
-       "tucked": "items/tucked_tank.png"
+       "tucked": "items/tank.png",
+       "fit": {
+        "dx": -0.39,
+        "dy": -30.23,
+        "sx": 0.92,
+        "sy": 0.92,
+        "cut": 57.4
+       }
       },
       "breasts": {
        "file": "items/tank_breasts.png",
        "x": 138.0,
-       "y": 126.5
+       "y": 126.5,
+       "fit": {
+        "dx": 3.22,
+        "dy": -17.07,
+        "sx": 1.1,
+        "sy": 1.1
+       }
       },
       "arm_l": {
        "file": "items/bare_l_upperarm.png",
@@ -395,7 +455,11 @@
        "pivot": [
         152.3,
         128.4
-       ]
+       ],
+       "fit": {
+        "dx": 16.68,
+        "dy": -3.99
+       }
       },
       "forearm_l": {
        "file": "items/bare_l_forearm.png",
@@ -411,6 +475,10 @@
         "y": 182.5,
         "under": "items/bare_l_under.png",
         "radius": 8.84
+       },
+       "fit": {
+        "dx": 17.1,
+        "dy": -5.99
        }
       },
       "arm_r": {
@@ -420,7 +488,11 @@
        "pivot": [
         224.7,
         122.5
-       ]
+       ],
+       "fit": {
+        "dx": -15.95,
+        "dy": -1.62
+       }
       },
       "forearm_r": {
        "file": "items/bare_r_forearm.png",
@@ -436,6 +508,10 @@
         "y": 182.0,
         "under": "items/bare_r_under.png",
         "radius": 8.88
+       },
+       "fit": {
+        "dx": -15.96,
+        "dy": -3.6
        }
       },
       "shoulder_l": null,
@@ -450,12 +526,25 @@
        "file": "items/sport.png",
        "x": 128.0,
        "y": 117.0,
-       "tucked": "items/tucked_sport.png"
+       "tucked": "items/sport.png",
+       "fit": {
+        "dx": 2.73,
+        "dy": -17.45,
+        "sx": 0.91,
+        "sy": 0.93,
+        "cut": 59.5,
+        "keep": 0.6
+       }
       },
       "breasts": {
        "file": "items/sport_breasts.png",
        "x": 134.5,
-       "y": 126.5
+       "y": 126.5,
+       "fit": {
+        "dx": 1.84,
+        "dy": -7.14,
+        "sy": 0.94
+       }
       },
       "arm_l": {
        "file": "items/bare_l_upperarm.png",
@@ -464,7 +553,11 @@
        "pivot": [
         152.3,
         128.4
-       ]
+       ],
+       "fit": {
+        "dx": 16.31,
+        "dy": -5.18
+       }
       },
       "forearm_l": {
        "file": "items/bare_l_forearm.png",
@@ -480,6 +573,10 @@
         "y": 182.5,
         "under": "items/bare_l_under.png",
         "radius": 8.84
+       },
+       "fit": {
+        "dx": 17.12,
+        "dy": -5.95
        }
       },
       "arm_r": {
@@ -489,7 +586,11 @@
        "pivot": [
         224.7,
         122.5
-       ]
+       ],
+       "fit": {
+        "dx": -17.5,
+        "dy": -2.0
+       }
       },
       "forearm_r": {
        "file": "items/bare_r_forearm.png",
@@ -505,11 +606,22 @@
         "y": 182.0,
         "under": "items/bare_r_under.png",
         "radius": 8.88
+       },
+       "fit": {
+        "dx": -19.09,
+        "dy": -5.57
        }
       },
       "shoulder_l": null,
       "shoulder_r": null,
-      "collar": null
+      "collar": null,
+      "neck_base": {
+       "fit": {
+        "dx": -0.04,
+        "dy": 0.58
+       },
+       "z": 9
+      }
      },
      "flags": [
       "hips_over"
@@ -522,12 +634,23 @@
        "file": "items/santa.png",
        "x": 115.0,
        "y": 116.0,
-       "tucked": "items/tucked_santa.png"
+       "tucked": "items/santa.png",
+       "fit": {
+        "dx": 1.06,
+        "dy": -26.35,
+        "cut": 55.3
+       }
       },
       "breasts": {
        "file": "items/santa_breasts.png",
        "x": 139.5,
-       "y": 138.5
+       "y": 138.5,
+       "fit": {
+        "dx": 0.49,
+        "dy": -15.22,
+        "sx": 1.23,
+        "sy": 1.17
+       }
       },
       "arm_l": {
        "file": "items/bare_l_upperarm.png",
@@ -536,7 +659,11 @@
        "pivot": [
         152.3,
         128.4
-       ]
+       ],
+       "fit": {
+        "dx": 13.69,
+        "dy": -4.76
+       }
       },
       "forearm_l": {
        "file": "items/bare_l_forearm.png",
@@ -552,6 +679,10 @@
         "y": 182.5,
         "under": "items/bare_l_under.png",
         "radius": 8.84
+       },
+       "fit": {
+        "dx": 15.27,
+        "dy": -6.84
        }
       },
       "arm_r": {
@@ -561,7 +692,11 @@
        "pivot": [
         224.7,
         122.5
-       ]
+       ],
+       "fit": {
+        "dx": -15.31,
+        "dy": -2.11
+       }
       },
       "forearm_r": {
        "file": "items/bare_r_forearm.png",
@@ -577,84 +712,23 @@
         "y": 182.0,
         "under": "items/bare_r_under.png",
         "radius": 8.88
+       },
+       "fit": {
+        "dx": -14.22,
+        "dy": 0.53
        }
       },
       "shoulder_l": null,
       "shoulder_r": null,
-      "collar": null
+      "collar": null,
+      "neck_base": {
+       "fit": {
+        "dx": -0.53,
+        "dy": -2.6
+       },
+       "z": 10
+      }
      }
-    },
-    "bikini": {
-     "title": "Только бельё",
-     "layers": {
-      "torso": {
-       "file": "items/bikini.png",
-       "x": 126.0,
-       "y": 116.0,
-       "tucked": "items/tucked_bikini.png"
-      },
-      "breasts": {
-       "file": "items/bikini_breasts.png",
-       "x": 127.0,
-       "y": 123.0
-      },
-      "arm_l": {
-       "file": "items/bare_l_upperarm.png",
-       "x": 110.5,
-       "y": 113.0,
-       "pivot": [
-        152.3,
-        128.4
-       ]
-      },
-      "forearm_l": {
-       "file": "items/bare_l_forearm.png",
-       "x": 80.5,
-       "y": 185.0,
-       "pivot": [
-        118.41,
-        189.45
-       ],
-       "joint": {
-        "file": "items/bare_l_joint.png",
-        "x": 111.5,
-        "y": 182.5,
-        "under": "items/bare_l_under.png",
-        "radius": 8.84
-       }
-      },
-      "arm_r": {
-       "file": "items/bare_r_upperarm.png",
-       "x": 237.0,
-       "y": 111.0,
-       "pivot": [
-        224.7,
-        122.5
-       ]
-      },
-      "forearm_r": {
-       "file": "items/bare_r_forearm.png",
-       "x": 256.5,
-       "y": 184.0,
-       "pivot": [
-        264.44,
-        189.15
-       ],
-       "joint": {
-        "file": "items/bare_r_joint.png",
-        "x": 257.5,
-        "y": 182.0,
-        "under": "items/bare_r_under.png",
-        "radius": 8.88
-       }
-      },
-      "shoulder_l": null,
-      "shoulder_r": null,
-      "collar": null
-     },
-     "flags": [
-      "hips_over"
-     ]
     }
    }
   },
@@ -853,7 +927,7 @@
   "underwear": {
    "title": "Только бельё",
    "items": {
-    "top": "bikini",
+    "top": "sport",
     "skirt": "none",
     "panties": "black",
     "legs": "bare",
