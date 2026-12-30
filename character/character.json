@@ -104,6 +104,70 @@
    "anchor": 150
   },
   {
+   "name": "shoulder_l",
+   "file": "shoulder_l.png",
+   "x": 128.0,
+   "y": 109.0,
+   "type": "shoulder",
+   "side": "l"
+  },
+  {
+   "name": "shoulder_r",
+   "file": "shoulder_r.png",
+   "x": 220.0,
+   "y": 107.0,
+   "type": "shoulder",
+   "side": "r"
+  },
+  {
+   "name": "arm_l",
+   "file": "upperarm_l.png",
+   "x": 79.5,
+   "y": 111.5,
+   "type": "arm",
+   "side": "l",
+   "pivot": [
+    152.3,
+    128.4
+   ]
+  },
+  {
+   "name": "forearm_l",
+   "file": "forearm_l.png",
+   "x": 79.5,
+   "y": 111.5,
+   "type": "forearm",
+   "side": "l",
+   "pivot": [
+    118.5,
+    189.5
+   ]
+  },
+  {
+   "name": "arm_r",
+   "file": "upperarm_r.png",
+   "x": 213.5,
+   "y": 109.5,
+   "type": "arm",
+   "side": "r",
+   "pivot": [
+    224.7,
+    122.5
+   ]
+  },
+  {
+   "name": "forearm_r",
+   "file": "forearm_r.png",
+   "x": 213.5,
+   "y": 109.5,
+   "type": "forearm",
+   "side": "r",
+   "pivot": [
+    265.5,
+    188.5
+   ]
+  },
+  {
    "name": "leg_l",
    "file": "leg_l.png",
    "x": 70.5,
@@ -133,46 +197,6 @@
    "x": 136.0,
    "y": 233.0,
    "type": "body"
-  },
-  {
-   "name": "shoulder_l",
-   "file": "shoulder_l.png",
-   "x": 128.0,
-   "y": 109.0,
-   "type": "shoulder",
-   "side": "l"
-  },
-  {
-   "name": "shoulder_r",
-   "file": "shoulder_r.png",
-   "x": 220.0,
-   "y": 107.0,
-   "type": "shoulder",
-   "side": "r"
-  },
-  {
-   "name": "arm_l",
-   "file": "arm_l.png",
-   "x": 79.5,
-   "y": 111.5,
-   "type": "arm",
-   "side": "l",
-   "pivot": [
-    152.3,
-    128.4
-   ]
-  },
-  {
-   "name": "arm_r",
-   "file": "arm_r.png",
-   "x": 213.5,
-   "y": 109.5,
-   "type": "arm",
-   "side": "r",
-   "pivot": [
-    224.7,
-    122.5
-   ]
   },
   {
    "name": "torso",

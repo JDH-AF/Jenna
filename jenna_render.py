@@ -169,7 +169,7 @@ class Character:
             swing = -h * 9.0 + side * (max(0.0, -v) * 18.0 - max(0.0, v) * 3.0) + side * 0.5 * breath
             pulled = pull.get(("arm", side_name))
             if pulled is not None:
-                return pulled, pulled * 0.7                 # тянут: локоть сгибается следом
+                return pulled, pulled * 1.5                 # тянут: локоть сгибается следом
             calm = max(0.0, 1.0 - abs(elbow) / 60.0)        # скрещённые руки не болтаются
             return swing * calm + side * shoulder, (-h * 8.0 + side * max(0.0, -v) * 14.0) * calm + side * elbow
 
