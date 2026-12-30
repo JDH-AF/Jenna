@@ -1,4 +1,6 @@
-﻿__pycache__/
+﻿.gitignore
+ · GITIGNORE
+__pycache__/
 model/
 voice_model/
 whisper_model/
@@ -9,3 +11,12 @@ silero/
 *.onnx
 *.pt
 *.pth
+# личное
+secrets.json
+config.json
+history.json
+aliases.json
+*.log
+jenna.lock
+*.tmp
+*.bad
