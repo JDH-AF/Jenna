@@ -13,7 +13,8 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath
 CHANGE_SECONDS = 0.8
 
 # вещь -> (раздел, надеть, снять, ответ при «надень», ответ при «сними»)
-THINGS = [("шарф", "scarf", "orange", "none", "Замоталась.", "Сняла шарф."),
+THINGS = [("очк", "glasses", "on", "none", "Надела очки.", "Сняла очки."),
+          ("шарф", "scarf", "orange", "none", "Замоталась.", "Сняла шарф."),
           ("бант", "bow", "on", "none", "Завязала бантик.", "Сняла бантик."),
           ("шапк|колпак", "hat", "santa", "none", "Надела.", "Сняла шапку."),
           ("юбк", "skirt", "pleated", "none", "Надела юбку.", "Сняла юбку."),

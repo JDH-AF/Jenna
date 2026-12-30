@@ -49,6 +49,7 @@ except ImportError as error:
         print(message)
     sys.exit(1)
 from jenna_render import Character, POSES, REST
+import jenna_anim
 import jenna_fast
 import jenna_extra
 import jenna_download
@@ -1603,6 +1604,9 @@ class JennaApp:
         self.arm_pose, self.arm_until = None, 0.0
         self.arms = {side: [0.0, 0.0, 0] for side in "lr"}
         self.next_fidget = time.monotonic() + random.uniform(30, 70)
+        self.animator = jenna_anim.Animator(time.monotonic())
+        self.sound_meter = jenna_anim.SoundMeter()
+        self.act = {}                     # кадр текущей анимации
         self.download = None              # идущая загрузка модели
         self.change = None                # идущее переодевание: (прежний вид, начало)
         self.voice_of_feelings = jenna_looks.Sounds(ROOT / "character" / "sounds", loudness, LIP_STEP)
@@ -1790,7 +1794,15 @@ class JennaApp:
 
         if not self.window.isVisible():
             return                              # спряталась: не рисуем
-        gesturing = self.update_arms(now, dt)
+        busy = bool(self.talking or self.replying or self.speaking or listening or squint or self.dragging
+                    or self.falling or self.pulled or self.change or now < self.arm_until)
+        music = self.config.get("dance", True) and not self.speaking and felt is None
+        self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
+        self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none")
+        if swap:
+            worn = self.current_look().get("glasses")
+            self.set_look({"glasses": "none" if worn == "on" else "on"}, animate=False)
+        gesturing = self.update_arms(now, dt) or bool(self.act)
         changing = self.change is not None
         if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
             self.change = None                  # последний кадр смены ещё нарисуется
@@ -1803,8 +1815,11 @@ class JennaApp:
         if max(map(abs, self.chest_pos)) < 0.08 and max(map(abs, self.chest_speed)) < 0.8:
             chest = (0.0, 0.0)                  # в покое грудь неподвижна
         pose = self.make_pose(now)
-        pose.update(spring=tuple(self.spring), chest=chest, skirt=tuple(self.skirt_pos), eye_l=self.eye_open[0], eye_r=self.eye_open[1],
-                    gaze=tuple(self.gaze), mouth=mouth,
+        lids = self.act.get("lids", 1.0)
+        pose.update({k: self.act.get(k, 0.0) for k in ("tilt", "drop", "sway", "bob", "zzz")})
+        pose.update(spring=tuple(self.spring), chest=chest, skirt=tuple(self.skirt_pos),
+                    eye_l=self.eye_open[0] * lids, eye_r=self.eye_open[1] * lids,
+                    gaze=tuple(self.gaze), mouth=max(mouth, self.act.get("mouth", 0.0)),
                     arms={side: tuple(value) for side, value in self.arms.items()},
                     right_eye=(float(self.config.get("right_eye_dx", -2)),
                                float(self.config.get("right_eye_drop", 2))))
@@ -1822,14 +1837,14 @@ class JennaApp:
         busy = self.replying or self.speaking
         if now >= self.next_fidget:             # от скуки иногда меняет позу сама
             self.next_fidget = now + random.uniform(45, 110)
-            if not busy and now >= self.arm_until:
+            if not busy and not self.animator.name and now >= self.arm_until:
                 self.gesture(random.choice(("cross", "cross", "hips")), random.uniform(7, 14))
         name = self.arm_pose if now < self.arm_until else None
         if name is None and self.replying and not self.talking:
             name = "think"
         if self.dragging or self.falling or self.pulled:
             name = None
-        goal = POSES.get(name, {})
+        goal = POSES.get(name, {}) if name else self.act.get("arms", {})
         moving = name == "wave"
         for side, current in self.arms.items():
             shoulder, elbow, layer = goal.get(side, REST)
@@ -2144,12 +2159,24 @@ class JennaApp:
         self.mark(action, "Звуки, когда гладят и когда падает")
         action.setChecked(bool(self.config.get("sounds", True)))
         action.toggled.connect(self.set_sounds)
+        actions = menu.addMenu("Анимации")
+        for key, title in jenna_anim.TITLES.items():
+            actions.addAction(title).triggered.connect(
+                lambda _=False, k=key: self.animator.play(k, time.monotonic()))
+        dance = menu.addAction("")
+        self.mark(dance, "Танцевать под музыку")
+        dance.setChecked(bool(self.config.get("dance", True)))
+        dance.toggled.connect(self.set_dance)
         look = self.config.get("look") or (
             {"top": "work"} if self.config.get("outfit") == "work" else {})
         if look and not self.config.get("skirt_by_default"):   # один раз: юбка в складку вместо «без юбки»
             look = dict(look, skirt="pleated")
         self.config["skirt_by_default"] = True
         self.set_look(look, animate=False)
+        save_json(CONFIG_PATH, self.config)
+
+    def set_dance(self, value):
+        self.config["dance"] = bool(value)
         save_json(CONFIG_PATH, self.config)
 
     def set_sounds(self, value):

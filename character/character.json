@@ -336,6 +336,13 @@
    "type": "head"
   },
   {
+   "name": "glasses",
+   "file": null,
+   "x": 0,
+   "y": 0,
+   "type": "head"
+  },
+  {
    "name": "hair_front",
    "file": "hair_front.png",
    "x": 125.0,
@@ -380,43 +387,6 @@
        "fit": {
         "dx": -0.96,
         "dy": 3.2
-       }
-      }
-     }
-    },
-    "work": {
-     "title": "Длинная майка",
-     "layers": {
-      "torso": {
-       "file": "torso_work.png",
-       "tucked": "items/tucked_work.png",
-       "fit": {
-        "dx": 0.63,
-        "dy": 0.08
-       }
-      },
-      "neck_base": {
-       "fit": {
-        "dx": -0.64,
-        "dy": 6.72
-       }
-      },
-      "shoulder_l": {
-       "fit": {
-        "dx": 1.92,
-        "dy": -1.28
-       }
-      },
-      "collar": {
-       "fit": {
-        "dx": -0.96,
-        "dy": 0.32
-       }
-      },
-      "breasts": {
-       "fit": {
-        "dx": 2.77,
-        "dy": -0.42
        }
       }
      }
@@ -517,218 +487,10 @@
       "shoulder_l": null,
       "shoulder_r": null,
       "collar": null
-     }
-    },
-    "sport": {
-     "title": "Спортивный топ",
-     "layers": {
-      "torso": {
-       "file": "items/sport.png",
-       "x": 128.0,
-       "y": 117.0,
-       "tucked": "items/sport.png",
-       "fit": {
-        "dx": 2.73,
-        "dy": -17.45,
-        "sx": 0.91,
-        "sy": 0.93,
-        "cut": 59.5,
-        "keep": 0.6
-       }
-      },
-      "breasts": {
-       "file": "items/sport_breasts.png",
-       "x": 134.5,
-       "y": 126.5,
-       "fit": {
-        "dx": 1.84,
-        "dy": -7.14,
-        "sy": 0.94
-       }
-      },
-      "arm_l": {
-       "file": "items/bare_l_upperarm.png",
-       "x": 110.5,
-       "y": 113.0,
-       "pivot": [
-        152.3,
-        128.4
-       ],
-       "fit": {
-        "dx": 16.31,
-        "dy": -5.18
-       }
-      },
-      "forearm_l": {
-       "file": "items/bare_l_forearm.png",
-       "x": 80.5,
-       "y": 185.0,
-       "pivot": [
-        118.41,
-        189.45
-       ],
-       "joint": {
-        "file": "items/bare_l_joint.png",
-        "x": 111.5,
-        "y": 182.5,
-        "under": "items/bare_l_under.png",
-        "radius": 8.84
-       },
-       "fit": {
-        "dx": 17.12,
-        "dy": -5.95
-       }
-      },
-      "arm_r": {
-       "file": "items/bare_r_upperarm.png",
-       "x": 237.0,
-       "y": 111.0,
-       "pivot": [
-        224.7,
-        122.5
-       ],
-       "fit": {
-        "dx": -17.5,
-        "dy": -2.0
-       }
-      },
-      "forearm_r": {
-       "file": "items/bare_r_forearm.png",
-       "x": 256.5,
-       "y": 184.0,
-       "pivot": [
-        264.44,
-        189.15
-       ],
-       "joint": {
-        "file": "items/bare_r_joint.png",
-        "x": 257.5,
-        "y": 182.0,
-        "under": "items/bare_r_under.png",
-        "radius": 8.88
-       },
-       "fit": {
-        "dx": -19.09,
-        "dy": -5.57
-       }
-      },
-      "shoulder_l": null,
-      "shoulder_r": null,
-      "collar": null,
-      "neck_base": {
-       "fit": {
-        "dx": -0.04,
-        "dy": 0.58
-       },
-       "z": 9
-      }
      },
      "flags": [
-      "hips_over"
+      "shade"
      ]
-    },
-    "santa": {
-     "title": "Новогоднее платье",
-     "layers": {
-      "torso": {
-       "file": "items/santa.png",
-       "x": 115.0,
-       "y": 116.0,
-       "tucked": "items/santa.png",
-       "fit": {
-        "dx": 1.06,
-        "dy": -26.35,
-        "cut": 55.3
-       }
-      },
-      "breasts": {
-       "file": "items/santa_breasts.png",
-       "x": 139.5,
-       "y": 138.5,
-       "fit": {
-        "dx": 0.49,
-        "dy": -15.22,
-        "sx": 1.23,
-        "sy": 1.17
-       }
-      },
-      "arm_l": {
-       "file": "items/bare_l_upperarm.png",
-       "x": 110.5,
-       "y": 113.0,
-       "pivot": [
-        152.3,
-        128.4
-       ],
-       "fit": {
-        "dx": 13.69,
-        "dy": -4.76
-       }
-      },
-      "forearm_l": {
-       "file": "items/bare_l_forearm.png",
-       "x": 80.5,
-       "y": 185.0,
-       "pivot": [
-        118.41,
-        189.45
-       ],
-       "joint": {
-        "file": "items/bare_l_joint.png",
-        "x": 111.5,
-        "y": 182.5,
-        "under": "items/bare_l_under.png",
-        "radius": 8.84
-       },
-       "fit": {
-        "dx": 15.27,
-        "dy": -6.84
-       }
-      },
-      "arm_r": {
-       "file": "items/bare_r_upperarm.png",
-       "x": 237.0,
-       "y": 111.0,
-       "pivot": [
-        224.7,
-        122.5
-       ],
-       "fit": {
-        "dx": -15.31,
-        "dy": -2.11
-       }
-      },
-      "forearm_r": {
-       "file": "items/bare_r_forearm.png",
-       "x": 256.5,
-       "y": 184.0,
-       "pivot": [
-        264.44,
-        189.15
-       ],
-       "joint": {
-        "file": "items/bare_r_joint.png",
-        "x": 257.5,
-        "y": 182.0,
-        "under": "items/bare_r_under.png",
-        "radius": 8.88
-       },
-       "fit": {
-        "dx": -14.22,
-        "dy": 0.53
-       }
-      },
-      "shoulder_l": null,
-      "shoulder_r": null,
-      "collar": null,
-      "neck_base": {
-       "fit": {
-        "dx": -0.53,
-        "dy": -2.6
-       },
-       "z": 10
-      }
-     }
     }
    }
   },
@@ -909,6 +671,25 @@
      }
     }
    }
+  },
+  "glasses": {
+   "title": "Очки",
+   "items": {
+    "none": {
+     "title": "Без очков",
+     "layers": {}
+    },
+    "on": {
+     "title": "Очки",
+     "layers": {
+      "glasses": {
+       "file": "items/glasses.png",
+       "x": 144,
+       "y": 48
+      }
+     }
+    }
+   }
   }
  },
  "looks": {
@@ -921,19 +702,21 @@
     "legs": "stockings",
     "scarf": "orange",
     "hat": "none",
-    "bow": "on"
+    "bow": "on",
+    "glasses": "none"
    }
   },
   "underwear": {
    "title": "Только бельё",
    "items": {
-    "top": "sport",
+    "top": "tank",
     "skirt": "none",
     "panties": "black",
     "legs": "bare",
     "scarf": "none",
     "hat": "none",
-    "bow": "on"
+    "bow": "on",
+    "glasses": "none"
    }
   }
  }

@@ -130,6 +130,7 @@ class Character:
         self.feet = int(round(max(self.visible_bottom(l) for l in legs)))
         self.closed = data.get("closed_eyes", {})
         self.eyes = self.prepare_eyes()
+        self.shade = self.prepare_shade()
 
     def wear(self, look):
         """Переодевает. look: {раздел гардероба: вещь}; чего нет, то остаётся обычным."""
@@ -167,6 +168,42 @@ class Character:
             layer.load(change, self.detail)
         self.layers = sorted(self.order, key=depth.get)
         self.eyes = self.prepare_eyes()
+        self.shade = self.prepare_shade()
+
+    def prepare_shade(self):
+        """Тени на туловище: от груди вниз и от пояса юбки вверх. Собираются при переодевании."""
+        parts = {l.kind: l for l in self.layers if l.kind in ("torso", "breasts", "skirt") and l.shown}
+        torso = parts.get("torso")
+        if torso is None or "shade" not in self.flags:     # тени только у вещей с этим флагом
+            return None
+        size = torso.pix.size()
+
+        def cast(layer, dy, strength):
+            """Мягкий силуэт слоя в координатах картинки туловища, сдвинутый на dy."""
+            image = QImage(size, QImage.Format_ARGB32_Premultiplied)
+            image.fill(Qt.transparent)
+            q = QPainter(image)
+            q.setRenderHint(QPainter.SmoothPixmapTransform)
+            q.drawPixmap(QRectF((layer.x - torso.x) / torso.sx, (layer.y + dy - torso.y) / torso.sy,
+                                layer.w / torso.sx, layer.h / torso.sy), layer.pix, QRectF(layer.pix.rect()))
+            q.setCompositionMode(QPainter.CompositionMode_SourceIn)
+            q.fillRect(image.rect(), QColor(45, 10, 30, strength))
+            q.end()
+            small = image.scaled(max(1, size.width() // 5), max(1, size.height() // 5),       # размытие
+                                 Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            return small.scaled(size, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+        shade = QImage(size, QImage.Format_ARGB32_Premultiplied)
+        shade.fill(Qt.transparent)
+        q = QPainter(shade)
+        if "breasts" in parts:
+            q.drawImage(0, 0, cast(parts["breasts"], 6.0, 85))
+        if "skirt" in parts:
+            q.drawImage(0, 0, cast(parts["skirt"], -4.0, 80))
+        q.setCompositionMode(QPainter.CompositionMode_DestinationIn)     # тень только на теле и ткани
+        q.drawPixmap(0, 0, torso.pix)
+        q.end()
+        return QPixmap.fromImage(shade)
 
     @staticmethod
     def visible_bottom(layer):
@@ -238,8 +275,13 @@ class Character:
         t = s["t"]
         h, v = (max(-1.0, min(1.0, value)) for value in s["spring"])
         breath = math.sin(t * 1.6)
-        head_dy = -0.8 * breath
-        head_turn = h * 3.0 + 0.45 * math.sin(t * 0.7)
+        head_dy = -0.8 * breath + s.get("drop", 0.0)
+        tilt = s.get("tilt", 0.0)
+        p.save()                              # танец и потягивание: всё тело вокруг ступней
+        p.translate(self.size[0] / 2, self.feet + s.get("bob", 0.0))
+        p.rotate(s.get("sway", 0.0))
+        p.translate(-self.size[0] / 2, -self.feet)
+        head_turn = h * 3.0 + 0.45 * math.sin(t * 0.7) + tilt
         pull = s.get("pull", {})
         arms = s.get("arms", {})
         waiting = {0: [], 1: [], 2: []}      # 0: сразу поверх юбки, но под грудью              # предплечья, которые рисуются впереди
@@ -327,6 +369,9 @@ class Character:
                 p.scale(1.0 + 0.004 * breath, 1.0 + 0.006 * breath)
                 p.translate(-pivot)
                 layer.draw(p)
+                if self.shade is not None:
+                    p.drawPixmap(QRectF(layer.x, layer.y, layer.w, layer.h), self.shade,
+                                 QRectF(self.shade.rect()))
             elif kind == "breasts":
                 self.draw_breasts(p, layer, s["chest"], breath)
             elif kind == "neckwear":
@@ -348,6 +393,16 @@ class Character:
                     forearm(waiting_layer)
         for waiting_layer in waiting[2]:
             forearm(waiting_layer)
+        p.restore()
+        if s.get("zzz"):                      # дрёма: над головой всплывают буквы
+            font = p.font()
+            for i in range(3):
+                rise = (s["zzz"] * 0.45 + i / 3.0) % 1.0
+                font.setPixelSize(int(12 + 12 * rise))
+                font.setBold(True)
+                p.setFont(font)
+                p.setPen(QColor(90, 110, 190, int(255 * (1.0 - rise))))
+                p.drawText(QPointF(235 + 35 * rise, 55 - 45 * rise), "z")
 
     @staticmethod
     def turn(p, pivot, degrees):
