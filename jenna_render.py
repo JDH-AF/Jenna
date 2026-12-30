@@ -1,0 +1,315 @@
+# -*- coding: utf-8 -*-
+"""Потоковая отрисовка персонажа из слоёв: каждый кадр собирается на лету.
+
+Персонаж — это папка с PNG-слоями и character.json. Порядок слоёв в файле = порядок
+отрисовки (первый — самый дальний). Движение зависит от поля "type" слоя.
+"""
+import json
+import math
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QTransform
+
+SCALE = 0.5          # картинки слоёв вдвое крупнее экрана: чётко и на 150-200% масштабе
+STRIP = 10           # высота полоски (в пикселях картинки) для гибких волос и шарфа
+GAZE_X, GAZE_Y = 3.0, 2.2   # насколько далеко уходят зрачки, пикселей экрана
+IN_HEAD = ("head", "mouth", "eye_white", "iris", "lash", "eye_clip")
+
+
+class Layer:
+    def __init__(self, folder, data):
+        self.folder = folder
+        self.__dict__.update(data)
+        self.kind = data["type"]
+        self.load(self.file)
+
+    def load(self, file, detail=1.0):
+        """detail < 1: картинка заранее уменьшается с усреднением, иначе мелкая Дженна рябит."""
+        self.pix = QPixmap(str(self.folder / file))
+        if self.pix.isNull():
+            raise FileNotFoundError(f"Не открывается слой {file}")
+        self.w, self.h = self.pix.width() * SCALE, self.pix.height() * SCALE
+        if detail < 1.0:
+            self.pix = self.pix.scaled(max(1, round(self.pix.width() * detail)),
+                                       max(1, round(self.pix.height() * detail)),
+                                       Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        self.sx, self.sy = self.w / self.pix.width(), self.h / self.pix.height()   # точка картинки -> спрайт
+
+    def draw(self, p):
+        p.drawPixmap(QRectF(self.x, self.y, self.w, self.h), self.pix, QRectF(self.pix.rect()))
+
+
+class Character:
+    def __init__(self, folder):
+        folder = Path(folder)
+        path = folder / "character.json"
+        if not path.exists():
+            raise FileNotFoundError("Не найден character/character.json. Распакуйте весь архив заново.")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.size = tuple(data["size"])
+        self.neck = data.get("neck", [self.size[0] / 2, self.size[1] * 0.2])
+        self.detail, self.outfit = 1.0, None
+        self.layers = [Layer(folder, item) for item in data["layers"]]
+        legs = [l for l in self.layers if l.kind == "leg"] or self.layers
+        self.feet = int(round(max(self.visible_bottom(l) for l in legs)))
+        self.outfits = data.get("outfits", {})   # образы: какие слои чем заменить
+        self.closed = data.get("closed_eyes", {})
+        self.eyes = self.prepare_eyes()
+
+    def wear(self, outfit):
+        """Переодевает: слои из образа берут свою картинку, остальные — обычную."""
+        self.outfit = outfit
+        self.reload()
+
+    def set_detail(self, size, pixel_ratio):
+        """Подгоняет чёткость слоёв под размер на экране."""
+        detail = 1.0 if size >= 1 else min(1.0, size * pixel_ratio / 2 * 1.25)
+        if abs(detail - self.detail) > 0.001:
+            self.detail = detail
+            self.reload()
+
+    def reload(self):
+        swap = self.outfits.get(self.outfit, {}).get("layers", {})
+        for layer in self.layers:
+            layer.load(swap.get(layer.name, layer.file), self.detail)
+        self.eyes = self.prepare_eyes()
+
+    @staticmethod
+    def visible_bottom(layer):
+        image = layer.pix.toImage()
+        for y in range(image.height() - 1, -1, -1):
+            if any(image.pixelColor(x, y).alpha() > 40 for x in range(0, image.width(), 2)):
+                return layer.y + (y + 1) * layer.sy
+        return layer.y + layer.h
+
+    def prepare_eyes(self):
+        eyes = {}
+        for side in "lr":
+            parts = {l.kind: l for l in self.layers if getattr(l, "side", None) == side
+                     and l.kind in ("eye_white", "iris", "lash", "eye_clip")}
+            clip = parts.get("eye_clip") or parts.get("eye_white")
+            if clip is None:
+                continue
+            # уголки глаза: по ним рисуется закрытое веко
+            image = clip.pix.toImage()
+            columns = {}
+            for x in range(image.width()):
+                ys = [y for y in range(image.height()) if image.pixelColor(x, y).alpha() > 120]
+                if ys:
+                    columns[x] = ys
+            if not columns:
+                continue
+            left, right = min(columns), max(columns)
+            point = lambda x: QPointF(clip.x + x * clip.sx, clip.y + (sum(columns[x]) / len(columns[x])) * clip.sy)
+            if side in self.closed:                  # точки века можно задать в character.json
+                parts["corners"] = tuple(QPointF(*xy) for xy in self.closed[side])
+            else:
+                parts["corners"] = (point(left), point(right))
+            parts["bottom"] = clip.y + max(max(v) for v in columns.values()) * clip.sy
+            white = parts.get("eye_white")
+            if white is not None:
+                parts["lid"] = (QRectF(white.x, white.y, white.w, white.h), self.dark_only(white.pix))
+            eyes[side] = parts
+        return eyes
+
+    @staticmethod
+    def dark_only(pix):
+        """Только тёмные пиксели глаза (ресницы): из них получается веко."""
+        image = pix.toImage().convertToFormat(QImage.Format_ARGB32)
+        for y in range(image.height()):
+            for x in range(image.width()):
+                c = image.pixelColor(x, y)
+                keep = max(0.0, min(1.0, (150 - c.lightness()) / 50.0))
+                c.setAlpha(int(c.alpha() * keep))
+                image.setPixelColor(x, y, c)
+        return QPixmap.fromImage(image)
+
+    @staticmethod
+    def squash(p, corners, factor):
+        """Сжимает по высоте к линии уголков глаза с учётом её наклона (минус — переворот)."""
+        a, b = corners
+        angle = math.degrees(math.atan2(b.y() - a.y(), b.x() - a.x()))
+        mx, my = (a.x() + b.x()) / 2, (a.y() + b.y()) / 2 + 1.5
+        p.translate(mx, my)
+        p.rotate(angle)
+        p.scale(1.0, factor if abs(factor) > 0.02 else 0.02)
+        p.rotate(-angle)
+        p.translate(-mx, -my)
+
+    # ---------- отрисовка одного кадра ----------
+    def paint(self, p, s):
+        """s: t, spring (h, v), chest (x, y), eye_l, eye_r (0 закрыт .. 1 открыт),
+        gaze (-1..1, -1..1), mouth (0..1), pull {("arm"|"leg", "l"|"r"): градусы}."""
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        t = s["t"]
+        h, v = (max(-1.0, min(1.0, value)) for value in s["spring"])
+        breath = math.sin(t * 1.6)
+        head_dy = -0.8 * breath
+        head_turn = h * 3.0 + 0.45 * math.sin(t * 0.7)
+        pull = s.get("pull", {})
+        for layer in self.layers:
+            kind = layer.kind
+            p.save()
+            if kind == "hair":
+                p.translate(0, head_dy)
+                self.bend(p, layer, t, h * 26, v, 1.9)
+            elif kind == "scarf":
+                p.translate(0, head_dy * 0.6)
+                self.bend(p, layer, t, h * 40, v, 3.6)
+            elif kind == "leg":
+                angle = pull.get(("leg", layer.side), -h * 6.0)
+                self.turn(p, layer.pivot, angle)
+                layer.draw(p)
+            elif kind == "shoulder":
+                p.translate(0, head_dy * 0.7)        # дышит вместе с руками
+                layer.draw(p)
+            elif kind == "arm":
+                side = 1 if layer.side == "l" else -1
+                swing = -h * 9.0 + side * (max(0.0, -v) * 18.0 - max(0.0, v) * 3.0) + side * 0.5 * breath
+                p.translate(0, head_dy * 0.7)
+                self.turn(p, layer.pivot, pull.get(("arm", layer.side), swing))
+                layer.draw(p)
+            elif kind == "torso":
+                pivot = QPointF(*layer.pivot)
+                p.translate(pivot)
+                p.scale(1.0 + 0.004 * breath, 1.0 + 0.006 * breath)
+                p.translate(-pivot)
+                layer.draw(p)
+            elif kind == "breasts":
+                self.draw_breasts(p, layer, s["chest"], breath)
+            elif kind == "neckwear":
+                p.translate(0, head_dy * 0.6)
+                self.turn(p, self.neck, head_turn * 0.35)
+                layer.draw(p)
+            elif kind in IN_HEAD:
+                p.translate(0, head_dy)
+                self.turn(p, self.neck, head_turn)
+                self.draw_head_layer(p, layer, s)
+            else:
+                layer.draw(p)
+            p.restore()
+
+    @staticmethod
+    def turn(p, pivot, degrees):
+        p.translate(pivot[0], pivot[1])
+        p.rotate(degrees)
+        p.translate(-pivot[0], -pivot[1])
+
+    def draw_breasts(self, p, layer, chest, breath):
+        """Отдельный слой со своей пружиной: держится за верхний край и качается от движения."""
+        x, y = max(-1.0, min(1.0, chest[0])), max(-1.0, min(1.0, chest[1]))
+        top = QPointF(layer.x + layer.w / 2, layer.y)
+        p.translate(0, -0.35 * breath)              # дышит вместе с туловищем, не раздуваясь
+        p.translate(top.x() + x * 3.5, top.y() + y * 3.0)
+        p.shear(-x * 0.04, 0)
+        p.scale(1.0 - y * 0.02, 1.0 + y * 0.07)
+        p.translate(-top)
+        layer.draw(p)
+
+    def bend(self, p, layer, t, drag, v, amplitude):
+        """Гнёт слой полосками: у корня неподвижен, к кончикам качается всё сильнее."""
+        anchor = layer.anchor
+        length = max(60.0, layer.y + layer.h - anchor)
+        stretch = 1.0 + v * 0.06
+
+        def shift(y):
+            depth = max(0.0, y - anchor) / length
+            wave = math.sin(t * 1.35 - depth * 2.8 + layer.phase) + 0.35 * math.sin(t * 2.3 - depth * 5.0 + layer.phase * 2)
+            return depth * depth * (drag + wave * amplitude)
+
+        def height(y):
+            return anchor + (y - anchor) * stretch if y > anchor else y
+
+        step = STRIP * layer.sy
+        rows = int(math.ceil(layer.h / step))
+        base = p.worldTransform()
+        top_y, top_x = height(layer.y), shift(layer.y)
+        for row in range(rows):
+            source_top = row * STRIP
+            source_height = min(STRIP, layer.pix.height() - source_top)
+            bottom = layer.y + (source_top + source_height) * layer.sy
+            bottom_y, bottom_x = height(bottom), shift(bottom)
+            tall = source_height * layer.sy
+            # полоска скашивается так, чтобы её края совпали с соседними
+            matrix = QTransform(1, 0, (bottom_x - top_x) / tall, (bottom_y - top_y) / tall,
+                                layer.x + top_x, top_y)
+            p.setWorldTransform(matrix * base)
+            p.drawPixmap(QRectF(0, 0, layer.w, tall), layer.pix,
+                         QRectF(0, source_top, layer.pix.width(), source_height))
+            top_y, top_x = bottom_y, bottom_x
+        p.setWorldTransform(base)
+
+    def draw_head_layer(self, p, layer, s):
+        if layer.kind == "mouth":
+            opening = s["mouth"]
+            if opening <= 0.05:
+                layer.draw(p)
+                return
+            cx, cy = layer.x + layer.w / 2, layer.y + layer.h / 2
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(QPen(QColor(70, 20, 22), 0.9))
+            p.setBrush(QColor(128, 40, 46))
+            p.translate(cx, cy)
+            p.rotate(-14)
+            p.drawEllipse(QPointF(0, opening * 1.3), 4.4, 0.7 + opening * 2.4)
+            return
+        if layer.kind == "eye_clip":
+            self.draw_eye(p, layer.side, s)
+            return
+        if layer.kind in ("eye_white", "iris", "lash"):
+            return                                  # глаз рисуется целиком вместе с ресницами
+        layer.draw(p)
+
+    def draw_eye(self, p, side, s):
+        parts = self.eyes.get(side)
+        if not parts:
+            return
+        opened = s["eye_" + side]
+        dx, dy = s.get("right_eye", (0, 0)) if side == "r" else (0, 0)
+        p.translate(dx, dy)
+        lash = parts.get("lid")
+        if opened < 0.99:
+            # Моргание из самих спрайтов: ресницы опускаются к линии закрытого глаза и
+            # выгибаются дугой вниз, белок и зрачок сжимаются под ними и пропадают.
+            if lash is not None:
+                p.save()
+                self.squash(p, parts["corners"], opened * 1.45 - 0.45)
+            white = max(0.0, opened)
+            if white <= 0.08:
+                if lash is not None:
+                    p.drawPixmap(lash[0], lash[1], QRectF(lash[1].rect()))
+                    p.restore()
+                return
+            if lash is not None:
+                p.restore()
+                p.save()
+            self.squash(p, parts["corners"], white)
+            p.setOpacity(min(1.0, (white - 0.08) * 3.0))
+        if "eye_white" in parts:
+            parts["eye_white"].draw(p)
+        iris, clip = parts.get("iris"), parts.get("eye_clip")
+        if iris is not None:
+            gx, gy = s["gaze"]
+            if clip is None:
+                p.translate(gx * GAZE_X, gy * GAZE_Y)
+                iris.draw(p)
+                p.translate(-gx * GAZE_X, -gy * GAZE_Y)
+            else:
+                buffer = QImage(clip.pix.size(), QImage.Format_ARGB32_Premultiplied)
+                buffer.fill(Qt.transparent)
+                q = QPainter(buffer)
+                q.setRenderHint(QPainter.SmoothPixmapTransform)
+                q.drawPixmap(QPointF((iris.x + gx * GAZE_X - clip.x) / clip.sx, (iris.y + gy * GAZE_Y - clip.y) / clip.sy), iris.pix)
+                q.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+                q.drawPixmap(0, 0, clip.pix)
+                q.end()
+                p.drawImage(QRectF(clip.x, clip.y, clip.w, clip.h), buffer)
+        if "lash" in parts:
+            parts["lash"].draw(p)
+        if opened < 0.99 and lash is not None:
+            p.restore()
+            p.save()
+            self.squash(p, parts["corners"], opened * 1.45 - 0.45)
+            p.drawPixmap(lash[0], lash[1], QRectF(lash[1].rect()))
+            p.restore()

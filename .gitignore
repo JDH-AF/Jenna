@@ -1,0 +1,11 @@
+﻿__pycache__/
+model/
+voice_model/
+whisper_model/
+silero/
+*.zip
+*.bin
+*.safetensors
+*.onnx
+*.pt
+*.pth
