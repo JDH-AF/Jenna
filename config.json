@@ -1,0 +1,28 @@
+{
+  "mode": "openai",
+  "api_base": "http://localhost:1235/v1",
+  "model": "",
+  "temperature": 0.8,
+  "max_tokens": 220,
+  "always_on_top": true,
+  "animation_fps": 18,
+  "blink_interval_seconds": [
+    2.6,
+    5.5
+  ],
+  "voice": "silero:v5_5_ru:baya",
+  "voice_pitch": 20,
+  "speak": true,
+  "tier": "standard",
+  "thinking": false,
+  "outfit": "standard",
+  "size": "standard",
+  "allow_power": true,
+  "modules": [
+    {
+      "name": "Яндекс Музыка",
+      "url": "https://music.yandex.ru/playlists/lk.7bc7d947-a553-406d-97f4-95511d22bcf6?utm_source=web&utm_medium=copy_link",
+      "kind": "music"
+    }
+  ]
+}
