@@ -1,0 +1,329 @@
+{
+ "name": "Дженна",
+ "size": [
+  380,
+  637
+ ],
+ "neck": [
+  190,
+  122
+ ],
+ "closed_eyes": {
+  "l": [
+   [
+    154.0,
+    72.8
+   ],
+   [
+    168.5,
+    70.5
+   ]
+  ],
+  "r": [
+   [
+    179.5,
+    63.0
+   ],
+   [
+    198.0,
+    61.2
+   ]
+  ]
+ },
+ "layers": [
+  {
+   "name": "hair_back_0",
+   "file": "hair_back_0.png",
+   "x": 116.5,
+   "y": -4.5,
+   "type": "hair",
+   "phase": 0,
+   "anchor": 45
+  },
+  {
+   "name": "hair_back_1",
+   "file": "hair_back_1.png",
+   "x": 115.5,
+   "y": 75.5,
+   "type": "hair",
+   "phase": 1.1,
+   "anchor": 45
+  },
+  {
+   "name": "hair_back_2",
+   "file": "hair_back_2.png",
+   "x": 82.5,
+   "y": 245.5,
+   "type": "hair",
+   "phase": 2.0,
+   "anchor": 45
+  },
+  {
+   "name": "hair_back_3",
+   "file": "hair_back_3.png",
+   "x": 44.5,
+   "y": 241.5,
+   "type": "hair",
+   "phase": 3.1,
+   "anchor": 45
+  },
+  {
+   "name": "hair_back_4",
+   "file": "hair_back_4.png",
+   "x": 43.5,
+   "y": 12.0,
+   "type": "hair",
+   "phase": 0.6,
+   "anchor": 45
+  },
+  {
+   "name": "hair_back_5",
+   "file": "hair_back_5.png",
+   "x": 178.5,
+   "y": -2.5,
+   "type": "hair",
+   "phase": 2.5,
+   "anchor": 45
+  },
+  {
+   "name": "scarf_l",
+   "file": "scarf_l.png",
+   "x": 51.0,
+   "y": 122.0,
+   "type": "scarf",
+   "phase": 0.0,
+   "anchor": 150
+  },
+  {
+   "name": "scarf_r",
+   "file": "scarf_r.png",
+   "x": 219.0,
+   "y": 122.5,
+   "type": "scarf",
+   "phase": 1.7,
+   "anchor": 150
+  },
+  {
+   "name": "leg_l",
+   "file": "leg_l.png",
+   "x": 70.5,
+   "y": 244.0,
+   "type": "leg",
+   "side": "l",
+   "pivot": [
+    184.8,
+    274.2
+   ]
+  },
+  {
+   "name": "leg_r",
+   "file": "leg_r.png",
+   "x": 192.5,
+   "y": 243.0,
+   "type": "leg",
+   "side": "r",
+   "pivot": [
+    204.7,
+    263.1
+   ]
+  },
+  {
+   "name": "hips",
+   "file": "hips.png",
+   "x": 136.0,
+   "y": 233.0,
+   "type": "body"
+  },
+  {
+   "name": "shoulder_l",
+   "file": "shoulder_l.png",
+   "x": 128.0,
+   "y": 109.0,
+   "type": "shoulder",
+   "side": "l"
+  },
+  {
+   "name": "shoulder_r",
+   "file": "shoulder_r.png",
+   "x": 220.0,
+   "y": 107.0,
+   "type": "shoulder",
+   "side": "r"
+  },
+  {
+   "name": "arm_l",
+   "file": "upperarm_l.png",
+   "x": 79.5,
+   "y": 111.5,
+   "type": "arm",
+   "side": "l",
+   "pivot": [
+    152.3,
+    128.4
+   ]
+  },
+  {
+   "name": "forearm_l",
+   "file": "forearm_l.png",
+   "x": 79.5,
+   "y": 111.5,
+   "type": "forearm",
+   "side": "l",
+   "pivot": [
+    118.5,
+    189.5
+   ]
+  },
+  {
+   "name": "arm_r",
+   "file": "upperarm_r.png",
+   "x": 213.5,
+   "y": 109.5,
+   "type": "arm",
+   "side": "r",
+   "pivot": [
+    224.7,
+    122.5
+   ]
+  },
+  {
+   "name": "forearm_r",
+   "file": "forearm_r.png",
+   "x": 213.5,
+   "y": 109.5,
+   "type": "forearm",
+   "side": "r",
+   "pivot": [
+    265.5,
+    188.5
+   ]
+  },
+  {
+   "name": "torso",
+   "file": "torso.png",
+   "x": 120.5,
+   "y": 119.5,
+   "type": "torso",
+   "pivot": [
+    189,
+    250
+   ]
+  },
+  {
+   "name": "breasts",
+   "file": "breasts.png",
+   "x": 134.5,
+   "y": 124.0,
+   "type": "breasts"
+  },
+  {
+   "name": "neck",
+   "file": "neck.png",
+   "x": 168.5,
+   "y": 63.0,
+   "type": "head"
+  },
+  {
+   "name": "face",
+   "file": "face.png",
+   "x": 143.0,
+   "y": 30.5,
+   "type": "head"
+  },
+  {
+   "name": "mouth",
+   "file": "mouth.png",
+   "x": 172.0,
+   "y": 81.0,
+   "type": "mouth"
+  },
+  {
+   "name": "eye_white_l",
+   "file": "eye_white_l.png",
+   "x": 147.5,
+   "y": 66.0,
+   "type": "eye_white",
+   "side": "l"
+  },
+  {
+   "name": "eye_iris_l",
+   "file": "eye_iris_l.png",
+   "x": 157.5,
+   "y": 67.5,
+   "type": "iris",
+   "side": "l"
+  },
+  {
+   "name": "eye_clip_l",
+   "file": "eye_clip_l.png",
+   "x": 152.5,
+   "y": 69.5,
+   "type": "eye_clip",
+   "side": "l"
+  },
+  {
+   "name": "eye_white_r",
+   "file": "eye_white_r.png",
+   "x": 178.5,
+   "y": 54.5,
+   "type": "eye_white",
+   "side": "r"
+  },
+  {
+   "name": "eye_iris_r",
+   "file": "eye_iris_r.png",
+   "x": 184.0,
+   "y": 58.0,
+   "type": "iris",
+   "side": "r"
+  },
+  {
+   "name": "eye_clip_r",
+   "file": "eye_clip_r.png",
+   "x": 181.0,
+   "y": 58.5,
+   "type": "eye_clip",
+   "side": "r"
+  },
+  {
+   "name": "brows",
+   "file": "brows.png",
+   "x": 147.0,
+   "y": 46.0,
+   "type": "head"
+  },
+  {
+   "name": "bow",
+   "file": "bow.png",
+   "x": 193.5,
+   "y": 12.0,
+   "type": "head"
+  },
+  {
+   "name": "hair_front",
+   "file": "hair_front.png",
+   "x": 125.0,
+   "y": 6.5,
+   "type": "head"
+  },
+  {
+   "name": "scarf_neck",
+   "file": "scarf_neck.png",
+   "x": 139.0,
+   "y": 95.0,
+   "type": "neckwear"
+  }
+ ],
+ "outfits": {
+  "standard": {
+   "title": "Стандарт",
+   "layers": {}
+  },
+  "work": {
+   "title": "Рабочий",
+   "layers": {
+    "torso": "torso_work.png"
+   }
+  }
+ }
+}

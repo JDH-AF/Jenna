@@ -14,6 +14,16 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QTransform
 SCALE = 0.5          # картинки слоёв вдвое крупнее экрана: чётко и на 150-200% масштабе
 STRIP = 10           # высота полоски (в пикселях картинки) для гибких волос и шарфа
 GAZE_X, GAZE_Y = 3.0, 2.2   # насколько далеко уходят зрачки, пикселей экрана
+# Позы рук: для каждой руки (плечо, локоть, слой). Градусы: плюс — от тела наружу.
+# Слой предплечья: 0 за туловищем, 1 перед туловищем, 2 поверх всего (рука у лица).
+REST = (0.0, 0.0, 0)
+POSES = {
+    "cross": {"l": (-24.0, -94.0, 1), "r": (-24.0, -102.0, 1)},      # руки на груди
+    "hips": {"l": (20.0, -92.0, 1), "r": (20.0, -92.0, 1)},           # руки в боки
+    "wave": {"l": REST, "r": (52.0, 96.0, 1)},                        # машет
+    "think": {"l": (-16.0, -100.0, 1), "r": (-30.0, -167.0, 2)},      # рука у подбородка
+    "shrug": {"l": (6.0, 62.0, 0), "r": (6.0, 62.0, 0)},              # пожимает плечами
+}
 IN_HEAD = ("head", "mouth", "eye_white", "iris", "lash", "eye_clip")
 
 
@@ -148,7 +158,32 @@ class Character:
         head_dy = -0.8 * breath
         head_turn = h * 3.0 + 0.45 * math.sin(t * 0.7)
         pull = s.get("pull", {})
-        for layer in self.layers:
+        arms = s.get("arms", {})
+        waiting = {1: [], 2: []}              # предплечья, которые рисуются впереди
+        last_body = max((i for i, l in enumerate(self.layers) if l.kind in ("torso", "breasts")), default=-1)
+
+        def arm_turn(side_name):
+            """Углы плеча и локтя на экране (по часовой стрелке)."""
+            side = 1 if side_name == "l" else -1
+            shoulder, elbow = arms.get(side_name, (0.0, 0.0))[:2]
+            swing = -h * 9.0 + side * (max(0.0, -v) * 18.0 - max(0.0, v) * 3.0) + side * 0.5 * breath
+            pulled = pull.get(("arm", side_name))
+            if pulled is not None:
+                return pulled, pulled * 0.7                 # тянут: локоть сгибается следом
+            calm = max(0.0, 1.0 - abs(elbow) / 60.0)        # скрещённые руки не болтаются
+            return swing * calm + side * shoulder, (-h * 8.0 + side * max(0.0, -v) * 14.0) * calm + side * elbow
+
+        def forearm(layer):
+            shoulder, elbow = arm_turn(layer.side)
+            upper = next(l for l in self.layers if l.kind == "arm" and l.side == layer.side)
+            p.save()
+            p.translate(0, head_dy * 0.7)
+            self.turn(p, upper.pivot, shoulder)
+            self.turn(p, layer.pivot, elbow)
+            layer.draw(p)
+            p.restore()
+
+        for index, layer in enumerate(self.layers):
             kind = layer.kind
             p.save()
             if kind == "hair":
@@ -165,11 +200,15 @@ class Character:
                 p.translate(0, head_dy * 0.7)        # дышит вместе с руками
                 layer.draw(p)
             elif kind == "arm":
-                side = 1 if layer.side == "l" else -1
-                swing = -h * 9.0 + side * (max(0.0, -v) * 18.0 - max(0.0, v) * 3.0) + side * 0.5 * breath
                 p.translate(0, head_dy * 0.7)
-                self.turn(p, layer.pivot, pull.get(("arm", layer.side), swing))
+                self.turn(p, layer.pivot, arm_turn(layer.side)[0])
                 layer.draw(p)
+            elif kind == "forearm":
+                front = arms.get(layer.side, REST)[2]
+                if front:
+                    waiting[front].append(layer)
+                else:
+                    forearm(layer)
             elif kind == "torso":
                 pivot = QPointF(*layer.pivot)
                 p.translate(pivot)
@@ -189,6 +228,11 @@ class Character:
             else:
                 layer.draw(p)
             p.restore()
+            if index == last_body:
+                for waiting_layer in waiting[1]:
+                    forearm(waiting_layer)
+        for waiting_layer in waiting[2]:
+            forearm(waiting_layer)
 
     @staticmethod
     def turn(p, pivot, degrees):

@@ -48,7 +48,7 @@ except ImportError as error:
     else:
         print(message)
     sys.exit(1)
-from jenna_render import Character
+from jenna_render import Character, POSES, REST
 import jenna_fast
 import jenna_extra
 import jenna_download
@@ -1591,6 +1591,10 @@ class JennaApp:
         self.eye_open = [1.0, 1.0]
         self.pulled = None                # рука или нога, за которую тянут
         self.timers, self.alarm_until = [], 0.0
+        # руки: какая поза, до какого времени, текущие углы [плечо, локоть, слой]
+        self.arm_pose, self.arm_until = None, 0.0
+        self.arms = {side: [0.0, 0.0, 0] for side in "lr"}
+        self.next_fidget = time.monotonic() + random.uniform(30, 70)
         self.download = None              # идущая загрузка модели
         self.pull_angle = 0.0
 
@@ -1688,6 +1692,7 @@ class JennaApp:
 
     def first_start(self):
         if not self.config.get("onboarded"):
+            self.gesture("wave", 4.0)
             self.speaker.speak(jenna_setup.HELLO, lambda: None, lambda: None)
             self.run_setup()
         self.toggle_listening()                     # слушать начинает после настройки
@@ -1781,7 +1786,8 @@ class JennaApp:
 
         if not self.window.isVisible():
             return                              # спряталась: не рисуем
-        moving = self.dragging or self.falling or self.blinking or self.talking or \
+        gesturing = self.update_arms(now, dt)
+        moving = gesturing or self.dragging or self.falling or self.blinking or self.talking or \
             max(map(abs, self.spring + self.chest_pos)) > 0.02
         if not moving and now - self.last_paint < self.paint_every - 0.004:
             return
@@ -1792,12 +1798,45 @@ class JennaApp:
         pose = self.make_pose(now)
         pose.update(spring=tuple(self.spring), chest=chest, eye_l=self.eye_open[0], eye_r=self.eye_open[1],
                     gaze=tuple(self.gaze), mouth=mouth,
+                    arms={side: tuple(value) for side, value in self.arms.items()},
                     right_eye=(float(self.config.get("right_eye_dx", -2)),
                                float(self.config.get("right_eye_drop", 2))))
         if self.pulled and abs(self.pull_angle) > 0.3:
             pose["pull"] = {self.pulled: self.pull_angle}
         self.pose = pose
         self.window.update()
+
+    def gesture(self, name, seconds=8.0):
+        """Ставит руки в позу на несколько секунд. None — опустить."""
+        self.arm_pose, self.arm_until = name, time.monotonic() + seconds
+
+    def update_arms(self, now, dt):
+        """Плавно ведёт руки к нужной позе. True, пока они движутся."""
+        busy = self.replying or self.speaking
+        if now >= self.next_fidget:             # от скуки иногда меняет позу сама
+            self.next_fidget = now + random.uniform(45, 110)
+            if not busy and now >= self.arm_until:
+                self.gesture(random.choice(("cross", "cross", "hips")), random.uniform(7, 14))
+        name = self.arm_pose if now < self.arm_until else None
+        if name is None and self.replying and not self.talking:
+            name = "think"
+        if self.dragging or self.falling or self.pulled:
+            name = None
+        goal = POSES.get(name, {})
+        moving = name == "wave"
+        for side, current in self.arms.items():
+            shoulder, elbow, layer = goal.get(side, REST)
+            if name == "wave" and side == "r":
+                elbow += 18.0 * math.sin(now * 9.0)
+            k = 1.0 - math.exp(-dt / (0.05 if name == "wave" else 0.14))
+            current[0] += (shoulder - current[0]) * k
+            current[1] += (elbow - current[1]) * k
+            if layer:
+                current[2] = layer
+            elif abs(current[1]) < 30:          # уходит за туловище, только когда почти опустила
+                current[2] = 0
+            moving = moving or abs(shoulder - current[0]) > 0.3 or abs(elbow - current[1]) > 0.3
+        return moving
 
     def set_talking(self, value):
         self.talking = bool(value)
@@ -2208,6 +2247,13 @@ class JennaApp:
 
     def own_action(self, key):
         """Команда самой Дженне. Возвращает ответ."""
+        if key == "down":
+            self.gesture(None, 0)
+            return "Опустила."
+        if key in POSES:
+            self.gesture(key, 3.0 if key in ("wave", "shrug") else 15.0)
+            return {"cross": "Вот так.", "hips": "Ну?", "wave": "Приветик!",
+                    "think": "Хм…", "shrug": "Кто знает."}[key]
         if key in ("jump", "wink"):
             self.wink_until = time.monotonic() + 0.8
             if key == "jump" and not (self.dragging or self.falling) and self.hop_base is None:
@@ -2235,6 +2281,7 @@ class JennaApp:
             if self.chat is not None:
                 self.chat.hide()
             return "Закрыла."
+        self.gesture("wave", 3.0)
         later(2500, self.quit)
         return "Пока-пока!"
 
@@ -2494,6 +2541,8 @@ class JennaApp:
         history = clean_history(history)
         self.action_log = []
         if history and history[-1]["role"] == "user":
+            if re.match(r"(?i)\s*(?:привет|здравствуй|доброе утро|добрый (?:день|вечер))", history[-1]["content"]):
+                self.gesture("wave", 2.5)
             key = jenna_fast.own_command(history[-1]["content"])
             if key:
                 return self.on_main(lambda: self.own_action(key))
