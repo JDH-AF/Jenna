@@ -22,7 +22,7 @@ MENU_STYLE = """
 QMenu { background: #141115; color: #f6eee8; border: 1px solid #7a3d14; border-radius: 12px; padding: 6px;
         font: 10pt "Segoe UI"; }
 QMenu::item { padding: 8px 28px 8px 14px; border-radius: 7px; margin: 1px 0; }
-QMenu::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ff7a1a, stop:1 #ffb347);
+QMenu::item:selected { background: #ff7a1a;
                        color: #0f0d10; }
 QMenu::separator { height: 1px; background: #33282f; margin: 5px 10px; }
 QMenu::indicator { width: 0; }
