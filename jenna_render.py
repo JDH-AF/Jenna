@@ -44,6 +44,7 @@ class Layer:
         file = None if change is None else data["file"]
         self.shown = bool(file)
         if not file:
+            self.cap = None
             self.pix, self.w, self.h, self.sx, self.sy = QPixmap(), 0, 0, 1, 1
             return
         self.pix = QPixmap(str(self.folder / file))
@@ -124,6 +125,10 @@ class Character:
         self.folder = folder
         self.detail, self.look, self.flags = 1.0, {}, set()
         self.wardrobe, self.looks = data.get("wardrobe", {}), data.get("looks", {})
+        for section in self.wardrobe.values():       # вещи без картинок в меню не показываются
+            section["items"] = {key: item for key, item in section["items"].items()
+                                if all((folder / change["file"]).exists()
+                                       for change in item.get("layers", {}).values() if change and "file" in change)}
         self.layers = [Layer(folder, item) for item in data["layers"]]
         self.order = list(self.layers)       # порядок из файла; вещи могут его менять полем "z"
         legs = [l for l in self.layers if l.kind == "leg"] or self.layers
@@ -284,7 +289,7 @@ class Character:
         head_turn = h * 3.0 + 0.45 * math.sin(t * 0.7) + tilt
         pull = s.get("pull", {})
         arms = s.get("arms", {})
-        waiting = {0: [], 1: [], 2: []}      # 0: сразу поверх юбки, но под грудью              # предплечья, которые рисуются впереди
+        waiting = {0: [], 1: [], 2: []}      # предплечья впереди; 0: сразу поверх юбки, но под грудью
         last_body = max((i for i, l in enumerate(self.layers) if l.kind in ("torso", "breasts")), default=-1)
 
         def arm_turn(side_name):

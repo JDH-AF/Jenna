@@ -123,16 +123,13 @@
 
 | Режим | Папка | Модель (Q4_K_M) | Размер |
 |---|---|---|---|
-| Быстрая | `model/fast` | [Gemma 4 E2B Heretic](https://huggingface.co/prithivMLmods/ultragemma4-e2b-heretic-uncensored) (сейчас проверяется Q3_K_S) | 3,4 ГБ |
 | Стандарт | `model/standard` или прямо `model` | [Gemma 4 E4B Heretic](https://huggingface.co/igorls/gemma-4-E4B-it-heretic-GGUF) | 5 ГБ |
-| Высокая | `model/high` | [Ministral 3 8B Nymphaea RP](https://huggingface.co/mradermacher/Ministral-3-8B-Nymphaea-RP-GGUF) | 5,3 ГБ |
-| Очень умная | `model/smart` | [Gemma 4 12B Heretic](https://huggingface.co/igorls/gemma-4-12B-it-heretic-GGUF) | 7,4 ГБ |
+| Получше | `model/high` | [Ministral 3 8B Nymphaea RP](https://huggingface.co/mradermacher/Ministral-3-8B-Nymphaea-RP-GGUF) | 5,3 ГБ |
+| Ещё лучше | `model/smart` | [Gemma 4 12B Heretic](https://huggingface.co/igorls/gemma-4-12B-it-heretic-GGUF) | 7,4 ГБ |
 
-Замена Qwen проверяется: пока на деле опробована только быстрая. Файлы кладутся в папки вручную и только
-целиком скачанные. Файлы с `mmproj` в имени не нужны: это приставка для картинок, а не модель.
-
-Встроенная докачка в программе пока предлагает прежние модели (Qwen3.5 9B и обычную Gemma 4 12B), адреса
-в `jenna_download.py`.
+Подойдёт любой файл `.gguf`, имя не важно: положи его в папку нужного уровня. Модели в таблице это пример.
+Если в папке несколько файлов, берётся самый большой. Файлы с `mmproj` в имени пропускаются: это приставка
+для картинок, а не модель. Сама программа модели не скачивает.
 
 После смены модели или `persona.txt` удали `history.json` и перезапусти Дженну, иначе она повторяет старую манеру.
 
@@ -147,9 +144,17 @@
 | Файл | Что это |
 |---|---|
 | `Jenna.pyw` | программа |
+| `jenna_motion.py` | движение, мышь, перенос и падение |
+| `jenna_menu.py` | меню по правой кнопке и настройки |
+| `jenna_replies.py` | ответы на просьбы и запросы к модели |
+| `jenna_model.py` | общение с сервером модели |
+| `jenna_actions.py` | файлы и программы |
+| `jenna_voice.py`, `jenna_listen.py` | озвучка и микрофон |
+| `jenna_chat.py`, `jenna_ui.py` | окно чата и общее для окон |
+| `jenna_config.py` | пути и настройки |
+| `jenna_anim.py` | случайные анимации и танец |
 | `jenna_render.py`, `character/` | отрисовка и картинки персонажа (слои и `character.json`) |
 | `jenna_fast.py` | команды компьютеру |
-| `jenna_download.py` | скачивание моделей |
 | `jenna_looks.py` | переодевание, анимация смены, звуки |
 | `jenna_system.py` | громкость, яркость, питание, модули, чтение файлов |
 | `jenna_brains.py` | облачные модели |
@@ -168,7 +173,7 @@
 - Новости: [The GDELT Project](https://www.gdeltproject.org), запасные ленты БелТА, Lenta.ru и ТАСС.
   Заголовки принадлежат сайтам, где они вышли. Свои ленты: в `config.json`, например
   `"news_feeds": {"Польша": ["адрес RSS"]}`.
-- Модели: Qwen3.5, Gemma 4 и Ministral 3 (лицензия Apache 2.0), файлы с huggingface.co.
+- Модели: Gemma 4 и Ministral 3 (лицензия Apache 2.0), файлы с huggingface.co.
 
 ## Отложено
 
@@ -192,6 +197,10 @@
 ## Что изменилось
 
 ### 31 декабря 2026
+- Убраны быстрая модель и докачка Qwen: подходит любой `.gguf` в папке уровня.
+- Исправлено: «Дженна:» в начале ответа и обрыв длинных ответов.
+- Код разнесён по модулям, удалены неиспользуемые картинки, mp3-дубли и пробы голосов.
+- Исправлено: галочка мужского голоса, переключение с облачной модели, «сколько осталось» без таймера, открытие чужих ярлыков без вопроса, удаление ключей и служебных файлов, зависание edge-tts, пункт новогодней юбки без картинки.
 - Переход с Qwen на Gemma 4 (проверяется).
 - Новый характер в `persona.txt`.
 - Пробы голосов Silero `v5_cis_base` и Vosk-TTS, пункт «Мужской голос (для прикола)».

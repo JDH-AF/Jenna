@@ -1,0 +1,193 @@
+"""Голосовой ввод: имя, стоп-слова, Vosk и Whisper."""
+
+import array
+import json
+import os
+import queue
+import re
+import sys
+import threading
+import time
+
+from jenna_config import ROOT, voice_log
+
+
+# ---------- Голос ----------
+VOICE_DIR = ROOT / "voice_model"       # сюда распаковывается модель распознавания Vosk
+
+
+# Как распознаватель может услышать «Дженна»: джейн, джана, дженни и так далее.
+# Если не отзывается, посмотри в voice.log, что она услышала, и допиши слово сюда.
+WAKE_WORDS = re.compile(r"д?ж[еэаи]й?н{1,2}[аыуеоя]?|дж[еэаи]н{1,2}и|дженя|женя|жанна|женна|эн?на")
+
+
+STOP_WORDS = {"стоп", "хватит", "замолчи", "тихо", "помолчи"}
+
+
+WAKE_SECONDS = 15                      # столько ждёт команду после имени
+
+
+FOLLOW_SECONDS = 5                     # после ответа слушает ещё столько, без имени
+
+
+def wants_stop(text):
+    """«Дженна, стоп»: нужно и имя, и слово остановки, чтобы не сработать на свой же голос."""
+    words = text.lower().split()
+    return any(w in STOP_WORDS for w in words) and any(WAKE_WORDS.fullmatch(w) for w in words)
+
+
+def split_wake(text):
+    """(позвали ли, что сказано после имени). Имя ищется в первых трёх словах."""
+    words = text.lower().split()
+    for index, word in enumerate(words[:3]):
+        if WAKE_WORDS.fullmatch(word.strip(".,!?")):
+            return True, " ".join(words[index + 1:])
+    return False, text
+
+
+# ---------- Whisper: точно разбирает команду (Vosk только ловит имя и паузы) ----------
+WHISPER_DIR = ROOT / "whisper_model"   # модель скачается сюда сама при первом запуске
+
+
+WHISPER_HINT = ("Дженна, открой ютуб. Дженна, создай папку на рабочем столе. Открой браузер, гугл, "
+                "загрузки, документы. Спроси у Claude или ChatGPT.")
+
+
+def load_whisper(size):
+    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    if sys.stderr is None:                      # у .pyw нет консоли, а библиотеки в неё пишут
+        sys.stderr = open(os.devnull, "w")
+    from faster_whisper import WhisperModel
+    return WhisperModel(size, device="cpu", compute_type="int8", cpu_threads=max(2, min(4, (os.cpu_count() or 4) // 2)),
+                        download_root=str(WHISPER_DIR))
+
+
+def whisper_text(model, audio):
+    """audio: байты с микрофона (16 кГц, 16 бит, моно)."""
+    import numpy
+    samples = numpy.frombuffer(bytes(audio), dtype=numpy.int16).astype(numpy.float32) / 32768.0
+    segments, _ = model.transcribe(samples, language="ru", beam_size=3, initial_prompt=WHISPER_HINT,
+                                   condition_on_previous_text=False, vad_filter=True)
+    return " ".join(part.text.strip() for part in segments).strip()
+
+
+def best_text(rough, exact):
+    """Берёт разбор Whisper, но не даёт потеряться имени, услышанному Vosk."""
+    if not exact:
+        return rough
+    if split_wake(rough)[0] and not split_wake(exact)[0]:
+        return rough if len(exact.split()) < 2 else "дженна " + exact
+    return exact
+
+
+class Listener:
+    """Слушает микрофон и отдаёт распознанные фразы. Всё распознаётся на компьютере."""
+    def __init__(self, is_busy, on_text, on_error, on_ready=lambda: None, on_partial=lambda text: None, on_stop=lambda: None, needs_exact=lambda text: False, size="small"):
+        self.stopped = threading.Event()
+        self.is_busy, self.on_text, self.on_error = is_busy, on_text, on_error
+        self.on_ready, self.on_partial, self.on_stop = on_ready, on_partial, on_stop
+        self.needs_exact, self.size, self.whisper = needs_exact, size, None
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def prepare_whisper(self):
+        try:
+            started = time.monotonic()
+            self.whisper = load_whisper(self.size)
+            voice_log(f"whisper готов за {time.monotonic() - started:.0f} с")
+        except ImportError:
+            voice_log("whisper не установлен: py -m pip install faster-whisper")
+        except Exception as exc:
+            voice_log(f"whisper не загрузился: {exc!r}")
+
+    def refine(self, rough, audio):
+        """Переслушивает фразу через Whisper, если она обращена к Дженне."""
+        if self.whisper is None or not self.needs_exact(rough):
+            return rough
+        self.on_partial(rough)                  # окно ожидания не должно истечь, пока разбираем
+        try:
+            started = time.monotonic()
+            exact = whisper_text(self.whisper, audio)
+            voice_log(f"whisper за {time.monotonic() - started:.1f} с: {exact}")
+        except Exception as exc:
+            voice_log(f"whisper не справился: {exc!r}")
+            return rough
+        return best_text(rough, exact)
+
+    def recognize(self, phrases):
+        while not self.stopped.is_set():
+            try:
+                rough, audio = phrases.get(timeout=0.3)
+            except queue.Empty:
+                continue
+            try:
+                text = self.refine(rough, audio)
+                if len(text) >= 2:
+                    self.on_text(text)
+            except Exception as exc:
+                voice_log(f"не разобрала фразу: {exc!r}")
+
+    def run(self):
+        try:
+            voice_log("запускаю микрофон", start=True)
+            import sounddevice
+            import vosk
+            models = [p.parent for p in sorted(VOICE_DIR.rglob("am")) if p.is_dir()]
+            if not models:
+                raise RuntimeError("В папке voice_model нет модели Vosk.")
+            vosk.SetLogLevel(-1)
+            recognizer = vosk.KaldiRecognizer(vosk.Model(str(models[0])), 16000)
+            chunks = queue.Queue()
+            threading.Thread(target=self.prepare_whisper, daemon=True).start()
+            phrases = queue.Queue()
+            threading.Thread(target=self.recognize, args=(phrases,), daemon=True).start()
+            audio = bytearray()                 # звук текущей фразы
+            with sounddevice.RawInputStream(samplerate=16000, blocksize=4000, dtype="int16", channels=1,
+                                            callback=lambda data, *a: chunks.put(bytes(data))):
+                try:
+                    voice_log("слушаю, микрофон: " + sounddevice.query_devices(kind="input")["name"])
+                except Exception:
+                    voice_log("слушаю")
+                self.on_ready()
+                loudest, report = 0, time.monotonic() + 5
+                was_busy = False
+                while not self.stopped.is_set():
+                    try:
+                        chunk = chunks.get(timeout=0.3)
+                    except queue.Empty:
+                        continue
+                    loudest = max(loudest, max(map(abs, array.array("h", chunk)), default=0))
+                    if time.monotonic() >= report:
+                        voice_log(f"громкость {loudest} из 32767" + (", занята ответом" if self.is_busy() else "")
+                                  + (f", отстаю на {chunks.qsize() / 4:.0f} с" if chunks.qsize() > 4 else ""))
+                        loudest, report = 0, time.monotonic() + 5
+                    busy = self.is_busy()
+                    if busy != was_busy:        # старый звук не переносим через ответ
+                        recognizer.Reset()
+                        was_busy = busy
+                        audio.clear()
+                    if busy:                    # пока занята, ловим только «Дженна, стоп»
+                        done = recognizer.AcceptWaveform(chunk)
+                        heard = json.loads(recognizer.Result() if done else recognizer.PartialResult())
+                        if wants_stop(heard.get("text") or heard.get("partial", "")):
+                            voice_log("остановили")
+                            recognizer.Reset()
+                            self.on_stop()
+                        continue
+                    audio += chunk
+                    del audio[:-16000 * 2 * 20]          # не длиннее 20 секунд
+                    if recognizer.AcceptWaveform(chunk):
+                        text = json.loads(recognizer.Result()).get("text", "").strip()
+                        if text:
+                            voice_log("услышала: " + text)
+                            phrases.put((text, bytes(audio)))
+                        audio.clear()
+                    else:
+                        partial = json.loads(recognizer.PartialResult()).get("partial", "")
+                        if partial:
+                            self.on_partial(partial)
+        except ImportError as exc:
+            voice_log(f"ошибка импорта: {exc}")
+            self.on_error("Не установлены библиотеки. В командной строке выполни:\n\npy -m pip install vosk sounddevice")
+        except Exception as exc:
+            voice_log(f"ошибка: {exc!r}")
+            self.on_error(str(exc))

@@ -299,8 +299,8 @@ def own_command(text):
 
 
 # ---------- Выбор модели ----------
-TIERS = {"fast": "Быстрая", "standard": "Стандарт", "high": "Высокая", "smart": "Очень умная"}
-SIZES = {"fast": r"0\.8|1(?:\.\d)?|2", "standard": r"3|4(?:\.\d)?", "high": r"[7-9]", "smart": r"1\d|[2-9]\d"}
+TIERS = {"standard": "Стандарт", "high": "Получше", "smart": "Ещё лучше"}
+SIZES = {"standard": r"3|4(?:\.\d)?", "high": r"[7-9]", "smart": r"1\d|[2-9]\d"}
 
 
 def tier_file(model_dir, tier):
@@ -309,7 +309,7 @@ def tier_file(model_dir, tier):
         return sorted((p for p in files if "mmproj" not in p.name.lower()), key=lambda p: -p.stat().st_size)
     found = real((model_dir / tier).rglob("*.gguf"))
     if not found and tier == "standard":
-        found = real(p for p in model_dir.rglob("*.gguf") if p.relative_to(model_dir).parts[0] not in TIERS)
+        found = real(p for p in model_dir.rglob("*.gguf") if p.relative_to(model_dir).parts[0] not in (*TIERS, "fast"))   # fast: убранный уровень
     return found[0] if found else None
 
 
@@ -317,7 +317,6 @@ def tier_name(names, tier):
     """Модель нужного размера из списка сервера (LM Studio, Ollama)."""
     fit = [n for n in names if "embed" not in n.lower()
            and re.search(rf"(?<![\d.])e?(?:{SIZES[tier]})b(?![a-z])", n.lower())]
-    fit.sort(key=lambda n: "qwen" not in n.lower())
     return fit[0] if fit else None
 
 

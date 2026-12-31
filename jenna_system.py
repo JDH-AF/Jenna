@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Громкость, яркость, питание, музыка и кино по ссылкам, чтение файлов."""
+import html
 import re
 import subprocess
 import sys
@@ -156,7 +157,7 @@ def read_text(path, limit=6000):
         with zipfile.ZipFile(path) as archive:
             xml = archive.read("word/document.xml").decode("utf-8")
         text = re.sub(r"<[^>]+>", "", xml.replace("</w:p>", "\n"))
-        text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        text = html.unescape(text)
     elif suffix == ".pdf":
         try:
             from pypdf import PdfReader
