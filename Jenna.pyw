@@ -58,6 +58,9 @@ class JennaApp(Motion, Menu, Replies):
         self.config = read_json(CONFIG_PATH, DEFAULT_CONFIG)
         for k, v in DEFAULT_CONFIG.items():
             self.config.setdefault(k, v)
+        before = self.config.pop("voice_before", None)      # был пункт меню «Мужской голос»
+        if before and self.config.get("voice", "").startswith("vosk:"):
+            self.config["voice"] = before
         if self.config.get("max_tokens") == 220:      # прежнее значение обрывало ответы на полуслове
             self.config["max_tokens"] = 500
         if self.config.get("tier") not in jenna_fast.TIERS:
@@ -127,6 +130,7 @@ class JennaApp(Motion, Menu, Replies):
         self.animator = jenna_anim.Animator(time.monotonic())
         self.sound_meter = jenna_anim.SoundMeter()
         self.act = {}                     # кадр текущей анимации
+        self.download = None              # идущая загрузка модели
         self.change = None                # идущее переодевание: (прежний вид, начало)
         self.voice_of_feelings = jenna_looks.Sounds(ROOT / "character" / "sounds", loudness, LIP_STEP)
         self.pull_angle = 0.0

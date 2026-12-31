@@ -357,8 +357,9 @@ class Motion:
             self.listen_until = 0.0
         # полупрозрачная подпись у головы
         thinking = self.replying and not self.talking
+        loading = f"качаю {self.download['done']}%" if self.download is not None else ""
         self.show_label("время вышло!" if now < self.alarm_until else
-                        "слушаю…" if listening else "думаю…" if thinking else "")
+                        "слушаю…" if listening else "думаю…" if thinking else loading)
         # прыжок окна: два коротких подскока
         if self.hop_base is not None:
             t = (now - self.hop_start) / 0.7

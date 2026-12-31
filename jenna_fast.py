@@ -299,14 +299,18 @@ def own_command(text):
 
 
 # ---------- Выбор модели ----------
-TIERS = {"standard": "Стандарт", "high": "Получше", "smart": "Ещё лучше"}
+TIERS = {"standard": "Standard", "high": "High", "smart": "Smart"}
+REQUIREMENTS = {"standard": "от 8 ГБ памяти", "high": "от 12 ГБ памяти", "smart": "от 16 ГБ памяти"}
+# модели из комплекта и докачки: свой файл в той же папке важнее них
+BUNDLED = {"ultragemma4-e2b-heretic-uncensored.Q3_K_S.gguf", "gemma-4-E4B-it-heretic-Q4_K_M.gguf",
+           "gemma-4-12B-it-heretic-Q4_K_M.gguf"}
 SIZES = {"standard": r"3|4(?:\.\d)?", "high": r"[7-9]", "smart": r"1\d|[2-9]\d"}
 
 
 def tier_file(model_dir, tier):
     """Файл .gguf из model/<уровень>/. Стандартная может лежать и прямо в model."""
     def real(files):
-        return sorted((p for p in files if "mmproj" not in p.name.lower()), key=lambda p: -p.stat().st_size)
+        return sorted((p for p in files if "mmproj" not in p.name.lower()), key=lambda p: (p.name in BUNDLED, -p.stat().st_size))
     found = real((model_dir / tier).rglob("*.gguf"))
     if not found and tier == "standard":
         found = real(p for p in model_dir.rglob("*.gguf") if p.relative_to(model_dir).parts[0] not in (*TIERS, "fast"))   # fast: убранный уровень

@@ -1,6 +1,5 @@
 """Меню по правой кнопке и всё, что оно переключает."""
 
-import importlib.util
 import re
 import subprocess
 import threading
@@ -10,12 +9,13 @@ from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QInputDialog, QLineEdit, QMenu
 
 import jenna_anim
+import jenna_download
 import jenna_fast
 import jenna_brains
 import jenna_system
 import jenna_setup
 from jenna_config import CONFIG_PATH, DEFAULT_CONFIG, MODEL_DIR, ROOT, SECRETS_PATH, read_json, save_json, voice_log
-from jenna_ui import SIZES, messagebox
+from jenna_ui import later, SIZES, messagebox
 from jenna_model import server_models
 from jenna_actions import known_folder
 
@@ -27,25 +27,18 @@ class Menu:
         self.menu = QMenu()
         # кнопки
         self.menu.addAction("Открыть чат", self.open_chat)
-        geralt = self.menu.addAction("")
-        self.mark(geralt, "Мужской голос (для прикола)")
-        geralt.setChecked(self.config.get("voice", "").startswith("vosk:"))
-        geralt.toggled.connect(lambda on: self.set_male_voice(on, geralt))
         self.menu.addSeparator()
         # выбор из списка
         models = self.menu.addMenu("Модель")
         self.tier_actions, group = {}, QActionGroup(models)
-        notes = {"standard": "обычные ответы",
-                 "high": "качественнее, но дольше; требовательна к устройству",
-                 "smart": "самые умные, но долгие ответы; очень требовательна"}
         for tier, title in jenna_fast.TIERS.items():
             action = models.addAction("", lambda t=tier: self.set_tier(t))
-            self.mark(action, f"{title} ({notes[tier]})")
+            self.mark(action, f"{title} ({jenna_fast.REQUIREMENTS[tier]})")
             group.addAction(action)
             self.tier_actions[tier] = action
         self.tier_actions.get(self.config.get("tier"), self.tier_actions["standard"]).setChecked(True)
         self.cloud_action = models.addAction("", self.setup_cloud)
-        self.mark(self.cloud_action, "Облачная, по API-ключу… (платно, нужен интернет)")
+        self.mark(self.cloud_action, "Облачная, по API-ключу… (нужен интернет)")
         group.addAction(self.cloud_action)
         if self.config.get("cloud"):
             self.cloud_action.setChecked(True)
@@ -292,27 +285,54 @@ class Menu:
         self.last_paint = 0.0
         self.window.update()
 
-    def set_male_voice(self, value, action):
-        """Включает пятый голос Vosk и возвращает прежний."""
-        if value:
-            if self.speaker.vosk.folder() is None or not importlib.util.find_spec("vosk_tts"):
-                messagebox.showinfo("Дженна", "Сначала один раз выполни:\n\npy -m pip install vosk-tts\npy voices.py")
-                action.setChecked(False)
-                return
-            self.config["voice_before"] = self.speaker.voice
-            voice = "vosk:ru:4"
-            self.speaker.vosk.load()
-        elif not self.speaker.voice.startswith("vosk:"):
-            return                  # галочку сняли программно: голос не менялся
-        else:
-            voice = self.config.get("voice_before") or "ru-RU-SvetlanaNeural"
-        self.speaker.voice = self.config["voice"] = voice
-        save_json(CONFIG_PATH, self.config)
-        self.load_current_voice()
-
     def set_thinking(self, value):
         self.config["thinking"] = bool(value)
         save_json(CONFIG_PATH, self.config)
+
+    def offer_download(self, tier):
+        """Спрашивает и качает модель для уровня, которого нет в комплекте."""
+        model = jenna_download.MODELS[tier]
+        if self.download is not None:
+            busy = jenna_download.MODELS[self.download["tier"]]["title"]
+            if messagebox.askyesno("Дженна", f"Сейчас качается {busy}: {self.download['done']}%.\n\n"
+                                   "Остановить загрузку? Потом её можно продолжить."):
+                if self.download is not None:
+                    self.download["cancel"].set()
+            return
+        folder = MODEL_DIR / tier
+        folder.mkdir(parents=True, exist_ok=True)
+        part = folder / (model["file"] + ".part")
+        need = model["size"] - (part.stat().st_size / 1e9 if part.exists() else 0) + 1
+        if jenna_download.free_gb(folder) < need:
+            messagebox.showinfo("Дженна", f"Не хватает места на диске: нужно около {need:.0f} ГБ.")
+            return
+        if not messagebox.askyesno("Дженна", f"Модели «{model['title']}» ещё нет. Скачать её?\n\n"
+                                   f"Размер около {model['size']} ГБ, с huggingface.co. Нужно {jenna_fast.REQUIREMENTS[tier]}."):
+            return
+        state = self.download = {"tier": tier, "done": 0, "cancel": threading.Event()}
+
+        def work():
+            error = ""
+            try:
+                jenna_download.download(model["url"], folder / model["file"], state["cancel"],
+                                        lambda done: state.update(done=int(done * 100)))
+            except jenna_download.Cancelled:
+                error = "cancelled"
+            except Exception as exc:
+                error = str(exc)
+            later(0, self.download_finished, tier, error)
+        threading.Thread(target=work, daemon=True).start()
+
+    def download_finished(self, tier, error):
+        self.download = None
+        title = jenna_download.MODELS[tier]["title"]
+        if error == "cancelled":
+            return
+        if error:
+            messagebox.showerror("Дженна", f"Не получилось скачать {title}:\n{error}")
+            return
+        if messagebox.askyesno("Дженна", f"{title} скачана. Переключиться на неё сейчас?"):
+            self.set_tier(tier)
 
     def set_tier(self, tier):
         """Переключает модель из меню."""
@@ -326,6 +346,10 @@ class Menu:
         title = jenna_fast.TIERS[tier]
         problem = ""
         engine = MODEL_DIR.is_dir() and any(MODEL_DIR.rglob("llama-server*"))
+        if engine and tier in jenna_download.MODELS and jenna_fast.tier_file(MODEL_DIR, tier) is None:
+            current.setChecked(True)                 # переключим, когда скачается
+            self.offer_download(tier)
+            return
         if self.server is not None or engine:
             if jenna_fast.tier_file(MODEL_DIR, tier) is None:
                 problem = f"Положи любой файл .gguf в папку model/{tier}."

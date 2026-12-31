@@ -4,15 +4,13 @@ import shutil
 import urllib.error
 import urllib.request
 
-HF = "https://huggingface.co/bartowski/"
-# уровень -> что скачать. size: гигабайты (для вопроса и проверки места)
+HF = "https://huggingface.co/igorls/"
+# уровень -> что скачать (Standard идёт в комплекте). size: гигабайты, для вопроса и проверки места
 MODELS = {
-    "high": {"title": "Qwen3.5 9B", "size": 6.2, "file": "Qwen_Qwen3.5-9B-Q4_K_M.gguf",
-             "url": HF + "Qwen_Qwen3.5-9B-GGUF/resolve/main/Qwen_Qwen3.5-9B-Q4_K_M.gguf",
-             "note": "Нужно примерно 12 ГБ оперативной памяти или больше."},
-    "smart": {"title": "Gemma 4 12B", "size": 7.7, "file": "gemma-4-12B-it-Q4_K_M.gguf",
-              "url": HF + "gemma-4-12B-it-GGUF/resolve/main/gemma-4-12B-it-Q4_K_M.gguf",
-              "note": "Нужно 16 ГБ оперативной памяти, отвечает заметно медленнее."},
+    "high": {"title": "High", "size": 5.3, "file": "gemma-4-E4B-it-heretic-Q4_K_M.gguf",
+             "url": HF + "gemma-4-E4B-it-heretic-GGUF/resolve/main/gemma-4-E4B-it-heretic-Q4_K_M.gguf"},
+    "smart": {"title": "Smart", "size": 7.4, "file": "gemma-4-12B-it-heretic-Q4_K_M.gguf",
+              "url": HF + "gemma-4-12B-it-heretic-GGUF/resolve/main/gemma-4-12B-it-heretic-Q4_K_M.gguf"},
 }
 
 
