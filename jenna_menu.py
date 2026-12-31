@@ -167,7 +167,7 @@ class Menu:
             sub = menu.addMenu(section["title"])
             group = QActionGroup(sub)
             for key, item in section["items"].items():
-                action = sub.addAction("", lambda s=slot, k=key: self.set_look({s: k}))
+                action = sub.addAction("", lambda s=slot, k=key: self.wear_from_menu(s, k))
                 self.mark(action, item["title"])
                 group.addAction(action)
                 self.item_actions[slot, key] = action
@@ -206,6 +206,13 @@ class Menu:
             self.voice_turn = False
         elif self.listener is None:
             self.start_listening()
+
+    def wear_from_menu(self, slot, key):
+        old = self.current_look().get(slot)
+        self.set_look({slot: key})
+        new = self.current_look().get(slot)
+        if new != old:
+            self.reactions.clothes(slot, new, time.monotonic())
 
     def current_look(self):
         """Что надето: по одной вещи на раздел, неизвестные заменяются обычными."""

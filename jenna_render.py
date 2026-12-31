@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QTransform, QRadialGradient
 
 SCALE = 0.5          # картинки слоёв вдвое крупнее экрана: чётко и на 150-200% масштабе
 STRIP = 10           # высота полоски (в пикселях картинки) для гибких волос и шарфа
@@ -111,6 +111,9 @@ class Layer:
 
     def draw(self, p):
         p.drawPixmap(QRectF(self.x, self.y, self.w, self.h), self.pix, QRectF(self.pix.rect()))
+
+
+CHEEKS = ((159.0, 81.0), (192.0, 72.5))     # щёки в точках спрайта
 
 
 class Character:
@@ -387,6 +390,8 @@ class Character:
                 p.translate(0, head_dy)
                 self.turn(p, self.neck, head_turn)
                 self.draw_head_layer(p, layer, s)
+                if layer.name == "face" and s.get("blush", 0.0) > 0.01:
+                    self.draw_blush(p, s["blush"])      # поверх лица, но под глазами и чёлкой
             else:
                 layer.draw(p)
             p.restore()
@@ -414,6 +419,22 @@ class Character:
         p.translate(pivot[0], pivot[1])
         p.rotate(degrees)
         p.translate(-pivot[0], -pivot[1])
+
+    def draw_blush(self, p, strength):
+        """Румянец под глазами: мягкие пятна вдоль наклона лица."""
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        for x, y in CHEEKS:
+            glow = QRadialGradient(0, 0, 10)
+            glow.setColorAt(0.0, QColor(235, 60, 80, int(150 * strength)))
+            glow.setColorAt(1.0, QColor(235, 60, 80, 0))
+            p.save()
+            p.translate(x, y)
+            p.rotate(-12)
+            p.scale(1.0, 0.55)
+            p.setBrush(glow)
+            p.drawEllipse(QPointF(0, 0), 10, 10)
+            p.restore()
 
     def draw_breasts(self, p, layer, chest, breath):
         """Отдельный слой со своей пружиной: держится за верхний край и качается от движения."""

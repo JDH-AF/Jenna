@@ -96,6 +96,7 @@ class Motion:
         self.mouth = mouth
         self.update_gaze(dt)
         self.update_pull(dt)
+        self.reactions.tick(now, dt)
 
         if not self.window.isVisible():
             return                              # спряталась: не рисуем
@@ -112,7 +113,7 @@ class Motion:
         changing = self.change is not None
         if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
             self.change = None                  # последний кадр смены ещё нарисуется
-        moving = changing or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
+        moving = changing or 0.0 < self.reactions.blush < 1.0 or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
             max(map(abs, self.spring + self.chest_pos + self.skirt_pos)) > 0.02
         if not moving and now - self.last_paint < self.paint_every - 0.004:
             return
@@ -125,7 +126,7 @@ class Motion:
         pose.update({k: self.act.get(k, 0.0) for k in ("tilt", "drop", "sway", "bob", "zzz")})
         pose.update(spring=tuple(self.spring), chest=chest, skirt=tuple(self.skirt_pos),
                     eye_l=self.eye_open[0] * lids, eye_r=self.eye_open[1] * lids,
-                    gaze=tuple(self.gaze), mouth=max(mouth, self.act.get("mouth", 0.0)),
+                    gaze=tuple(self.gaze), blush=self.reactions.blush, mouth=max(mouth, self.act.get("mouth", 0.0)),
                     arms={side: tuple(value) for side, value in self.arms.items()},
                     right_eye=(float(self.config.get("right_eye_dx", -2)),
                                float(self.config.get("right_eye_drop", 2))))

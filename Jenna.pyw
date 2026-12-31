@@ -37,6 +37,7 @@ from PySide6.QtWidgets import QApplication
 import jenna_anim
 import jenna_fast
 import jenna_looks
+import jenna_reactions
 from jenna_render import Character
 from jenna_motion import Motion
 from jenna_menu import Menu
@@ -160,6 +161,7 @@ class JennaApp(Motion, Menu, Replies):
         self.move_window(x, self.floor_y(x, bottom - height))
         self.window.show()
 
+        self.reactions = jenna_reactions.Reactions(self, time.monotonic())
         self.build_menu()
         later(800, self.first_start)
         self.timer = QTimer()
