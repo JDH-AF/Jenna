@@ -8,39 +8,77 @@ import random
 import re
 import sys
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QWidget
-
 SAY = {
     # гладят
-    "pet": ["Ну хватит…", "Эй… я же краснею.", "Всё-всё, хватит…", "Какие нежности сегодня…"],
-    "pet_more": ["Да хватит же!", "Я сейчас растаю…", "Ладно… ещё чуть-чуть. И всё!"],
+    "pet": ["Ну хватит…", "Эй… я же краснею.", "Всё-всё, хватит…", "Какие нежности сегодня…",
+            "Ты чего это вдруг?", "Мр… то есть, кхм. Ничего.", "Причёску помнёшь!", "Я тебе не котёнок. Почти.",
+            "И часто ты так делаешь?", "Ладно, это было приятно. Забудь."],
+    "pet_more": ["Да хватит же!", "Я сейчас растаю…", "Ладно… ещё чуть-чуть. И всё!",
+                 "Всё, у меня щёки горят.", "Ты издеваешься, да?", "Только никому не рассказывай.",
+                 "Рука не устала?", "Ну всё, теперь ты мне должен вкусняшку."],
     # таскают
-    "drag": ["Эй, поставь меня!", "Куда ты меня тащишь?", "Меня сейчас укачает!", "Я тебе не курсор!"],
-    "drag_more": ["Ну сколько можно!", "Всё, я обиделась. Отпусти!", "У меня голова кружится…"],
+    "drag": ["Эй, поставь меня!", "Куда ты меня тащишь?", "Меня сейчас укачает!", "Я тебе не курсор!",
+             "Такси до другого угла экрана?", "Аккуратнее, не чемодан несёшь!", "Ноги! Где пол?!",
+             "Уронишь — припомню.", "Мы переезжаем, что ли?"],
+    "drag_more": ["Ну сколько можно!", "Всё, я обиделась. Отпусти!", "У меня голова кружится…",
+                  "Я тебе это ещё припомню.", "Карусель закрыта на обед!", "Меня уже тошнит от твоих маршрутов.",
+                  "Ставь. Меня. На место."],
     # переодевают
-    "off": ["Эй, мне так прохладно.", "Эй, что за планы?", "Спросить сначала не хочешь?", "И не смотри так."],
-    "glasses": ["Ну как, я теперь умная?", "О, всё стало чётче."],
-    "scarf": ["Мой любимый шарф!", "Тепло и красиво."],
-    "hat": ["С наступающим!", "Похожа я на помощницу Деда Мороза?"],
-    "bow": ["Бантик? Мило.", "Ну и как тебе?"],
-    "clothes": ["Мне идёт?", "О, что-то новенькое.", "Неплохой вкус.", "Покручусь… ну как?"],
+    "off": ["Эй, мне так прохладно.", "Эй, что за планы?", "Спросить сначала не хочешь?", "И не смотри так.",
+            "Отвернись хотя бы!", "Верни как было.", "Это уже наглость.", "Ты ничего не перепутал?"],
+    "glasses": ["Ну как, я теперь умная?", "О, всё стало чётче.", "Теперь я вижу все твои вкладки.",
+                "Зови меня профессор Дженна.", "Строгий взгляд включён.", "Только не заляпай стёкла."],
+    "scarf": ["Мой любимый шарф!", "Тепло и красиво.", "Уютно, как под пледом.", "С шарфом я непобедима.",
+              "Укутал? Молодец.", "Этот цвет мне к лицу."],
+    "hat": ["С наступающим!", "Похожа я на помощницу Деда Мороза?", "Где мои подарки?",
+            "Мандарины уже купил?", "Хо-хо. И это всё, что я скажу.", "Помпон не трогать!"],
+    "bow": ["Бантик? Мило.", "Ну и как тебе?", "Я что, подарок?", "Ладно, это симпатично.",
+            "Только ровно завяжи."],
+    "clothes": ["Мне идёт?", "О, что-то новенькое.", "Неплохой вкус.", "Покручусь… ну как?",
+                "Хм. А ты стилист.", "Можешь не говорить, знаю, что красивая.", "Это ты сам выбирал?",
+                "Сойдёт. Шучу, мне нравится.", "Комплимент будет или как?"],
     # что открыто
     "code": ["Опять код? Не забудь сохраниться.", "Если не работает, проверь запятые.",
-             "Ты давно в коде. Разомни спину.", "Баг сам себя не найдёт. Хотя было бы здорово."],
-    "game": ["Ну как игра? Побеждаешь?", "Ещё одна катка и спать, да?", "Только не злись на экран."],
-    "video": ["Что смотрим?", "Интересное хоть попалось?", "Ещё одно видео, и за дела?"],
-    "social": ["Переписка затянулась?", "Ленту всё равно не долистать до конца."],
-    "music": ["Хороший выбор музыки?", "Сделай погромче, если нравится."],
-    "docs": ["Трудишься над документом? Уважаю.", "Не забудь нажать «сохранить»."],
-    "art": ["Что рисуешь? Покажешь потом?", "Отмени и повтори, лучшие друзья художника."],
-    "browser": ["Сколько вкладок уже открыто?", "Нашлось то, что искалось?"],
+             "Ты давно в коде. Разомни спину.", "Баг сам себя не найдёт. Хотя было бы здорово.",
+             "Работает? Не трогай.", "Коммит сделал? Честно?", "Опять print вместо отладчика?",
+             "Прочитай ошибку до конца. Там обычно ответ.", "Кофе остыл, гений.",
+             "Назвал переменную tmp2? Я всё вижу."],
+    "game": ["Ну как игра? Побеждаешь?", "Ещё одна катка и спать, да?", "Только не злись на экран.",
+             "Это лаги, конечно. Не ты.", "Сохранись, пока не поздно.", "А меня в команду возьмёшь?",
+             "Босс всё ещё жив?", "Воды хоть попей, чемпион."],
+    "video": ["Что смотрим?", "Интересное хоть попалось?", "Ещё одно видео, и за дела?",
+              "Подвинься, мне тоже видно должно быть.", "Только без спойлеров.", "Алгоритм тебя опять поймал?",
+              "Последнее? Ага, верю."],
+    "social": ["Переписка затянулась?", "Ленту всё равно не долистать до конца.", "Кому это ты там улыбаешься?",
+               "Ответь уже, человек ждёт.", "А со мной поболтать?", "Только не спорь в комментариях."],
+    "music": ["Хороший выбор музыки?", "Сделай погромче, если нравится.", "О, под это можно танцевать.",
+              "Опять один трек по кругу?", "Подпевать не буду. Наверное.", "Ставь моё любимое."],
+    "docs": ["Трудишься над документом? Уважаю.", "Не забудь нажать «сохранить».",
+             "Буковки, буковки… держись.", "Итоговый_финал_2? Классика.", "Перечитай перед отправкой.",
+             "Деловой какой, аж страшно."],
+    "art": ["Что рисуешь? Покажешь потом?", "Отмени и повтори, лучшие друзья художника.",
+            "А меня нарисуешь?", "Слой-то правильный выбрал?", "Не стирай, было нормально!",
+            "Отдохни глазам, художник."],
+    "browser": ["Сколько вкладок уже открыто?", "Нашлось то, что искалось?", "Ещё вкладку, и комп взлетит.",
+                "Гуглишь, как гуглить?", "Что на этот раз покупаем?", "Начал с дела, а читаешь про пингвинов?"],
     # бездействие
-    "idle": ["Эй, ты где?", "Мне тут скучно одной.", "Ау?"],
-    "idle_long": ["Ладно, я пока подремлю…", "Разбуди меня, когда вернёшься."],
-    "back": ["О, ты здесь!", "С возвращением!", "Наконец-то, я соскучилась."],
+    "idle": ["Эй, ты где?", "Мне тут скучно одной.", "Ау?", "Ушёл и даже не попрощался.",
+             "Я тут стою, между прочим.", "Чай пьёшь без меня?", "Пс-с. Ты живой?"],
+    "idle_long": ["Ладно, я пока подремлю…", "Разбуди меня, когда вернёшься.", "Всё, тихий час.",
+                  "Охранять экран буду с закрытыми глазами."],
+    "back": ["О, ты здесь!", "С возвращением!", "Наконец-то, я соскучилась.", "Явился!",
+             "А что мне принёс?", "Я не скучала. Ну, почти.", "Долго же тебя носило."],
 }
+
+# когда ещё краснеет, кроме поглаживания: раздел -> насколько сильно (0..1)
+BLUSH = {"off": 1.0, "back": 0.8, "clothes": 0.6, "bow": 0.6, "glasses": 0.4, "scarf": 0.5, "hat": 0.4}
+BLUSH_SECONDS = 4.0
+
+# чем больше число, тем раньше скажет: сначала раздражение; чего нет в списке, то болтовня (0)
+PRIORITY = {"drag_more": 3, "pet_more": 3, "drag": 2, "pet": 2, "off": 2,
+            "glasses": 1, "scarf": 1, "hat": 1, "bow": 1, "clothes": 1}
+GAP = 3.0             # тишина между репликами, секунд
+WAIT = 8.0            # сколько реплика ждёт своей очереди, потом уже неуместна
 
 PROGRAMS = {
     "code": "code cursor windsurf devenv pycharm64 idea64 rider64 clion64 webstorm64 sublime_text notepad++ studio64",
@@ -127,44 +165,16 @@ def idle_seconds():
     return ((ctypes.windll.kernel32.GetTickCount() - last.time) & 0xFFFFFFFF) / 1000.0
 
 
-class Bubble(QWidget):
-    """Облачко с репликой над головой. Мышь проходит сквозь него."""
-    WIDTH = 230
-
-    def __init__(self):
-        super().__init__()
-        self.text = ""
-        self.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-                            | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setFont(QFont("Segoe UI", 11))
-
-    def set_text(self, text):
-        self.text = text
-        box = QFontMetrics(self.font()).boundingRect(0, 0, self.WIDTH - 24, 400, Qt.TextWordWrap, text)
-        self.setFixedSize(box.width() + 26, box.height() + 18)
-        self.update()
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setBrush(QColor(20, 18, 21, 238))
-        p.setPen(QPen(QColor("#ff7a1a"), 1.5))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 12, 12)
-        p.setPen(QColor("#f6eee8"))
-        p.drawText(self.rect().adjusted(12, 8, -12, -8), Qt.TextWordWrap, self.text)
-        p.end()
-
-
 class Reactions:
     """Следит за тем, что с ней делают и чем занят человек, и подаёт реплики."""
 
     def __init__(self, app, now):
         self.app = app
-        self.bubble, self.bubble_until = None, 0.0
-        self.last, self.last_said = {}, {}
+        self.last, self.last_said, self.unsaid = {}, {}, {}
         self.blush = 0.0
+        self.blush_goal, self.blush_until = 0.0, 0.0
+        self.pending = None                 # (важность, раздел, до какого времени ждать)
+        self.free_at = 0.0                  # раньше этого новую реплику не начинать
         self.pet_time = self.pet_seen = self.drag_time = self.drag_seen = 0.0
         self.pet_level = self.drag_level = 0
         self.kind, self.since, self.next_long = None, now, LONG_FIRST
@@ -181,43 +191,57 @@ class Reactions:
         return bool(app.replying or app.speaking or now < app.listen_until or now < app.alarm_until
                     or not app.window.isVisible())
 
+    def phrase(self, key):
+        """Случайная фраза из раздела: пока не прозвучат все, повторов нет."""
+        left = self.unsaid.get(key)
+        if not left:
+            left = self.unsaid[key] = [t for t in SAY[key] if t != self.last_said.get(key)] or list(SAY[key])
+        text = self.last_said[key] = left.pop(random.randrange(len(left)))
+        return text
+
     def react(self, key, now, gap=6.0):
-        """Говорит случайную фразу из раздела. True, если сказала."""
-        if not self.enabled() or self.busy(now) or now - self.last.get(key, -1e9) < gap:
+        """Реагирует на событие: краснеет сразу, говорит по очереди. True, если принято."""
+        if not self.enabled() or not self.app.window.isVisible() or now - self.last.get(key, -1e9) < gap:
             return False
-        choices = [t for t in SAY[key] if t != self.last_said.get(key)] or SAY[key]
-        text = self.last_said[key] = random.choice(choices)
+        rank = PRIORITY.get(key, 0)
+        # болтовня не ждёт в очереди: занята сейчас, значит попробует позже
+        if not rank and (self.pending or self.busy(now) or self.sounding(now) or now < self.free_at):
+            return False
         self.last[key] = now
-        self.show(text, now)
-        app = self.app
-        # в режиме «только чат» и когда играет звук (кино, звонок) только облачко
-        if not app.config.get("chat_only") and not app.animator.music:
-            app.say(text, lambda: app.set_talking(True))
+        if key in BLUSH:
+            self.blush_goal, self.blush_until = BLUSH[key], now + BLUSH_SECONDS
+        if self.pending is None or rank >= self.pending[0]:      # место одно: важное вытесняет мелкое
+            self.pending = (rank, key, now + WAIT)
+        self.speak_next(now)
         return True
 
-    def show(self, text, now):
-        if self.bubble is None:
-            self.bubble = Bubble()
-        self.bubble.set_text(text)
-        self.bubble_until = now + 2.5 + len(text) * 0.07
-        self.place()
-        self.bubble.show()
+    def sounding(self, now):
+        """Ещё звучит «ой» или «ах»."""
+        return now < self.app.voice_of_feelings.until + 0.5
 
-    def place(self):
-        app, bubble = self.app, self.bubble
-        x, y = app.position()
-        head = x + app.character.neck[0] * app.scale
-        screen = QGuiApplication.screenAt(app.window.geometry().center()) or QGuiApplication.primaryScreen()
-        area = screen.availableGeometry()
-        left = head - bubble.width() / 2
-        top = y - bubble.height() - 4
-        if top < area.y():                        # под самым верхом экрана: сбоку от головы
-            top = area.y() + 4
-            left = head + 60 * app.scale
-            if left + bubble.width() > area.right():
-                left = head - 60 * app.scale - bubble.width()
-        left = max(area.x() + 4, min(left, area.right() - bubble.width() - 4))
-        bubble.move(int(left), int(top))
+    def holding(self, now):
+        """Пока реплика ждёт или только что прозвучала, «ой» и «ах» молчат."""
+        return self.pending is not None or now < self.free_at
+
+    def speak_next(self, now):
+        app = self.app
+        if app.speaking:
+            self.free_at = max(self.free_at, now + GAP)
+        if self.pending is None:
+            return
+        rank, key, deadline = self.pending
+        if now > deadline or not self.enabled():
+            self.pending = None
+            return
+        if now < self.free_at or self.busy(now) or self.sounding(now):
+            return
+        self.pending = None
+        # в режиме «только чат» и когда играет звук (кино, звонок) молчит
+        if app.config.get("chat_only") or app.animator.music:
+            return
+        text = self.phrase(key)
+        self.free_at = now + 1.0 + len(text) * 0.07 + GAP
+        app.say(text, lambda: app.set_talking(True))
 
     def clothes(self, slot, item, now):
         """Её переодели через меню."""
@@ -239,9 +263,13 @@ class Reactions:
                 self.pet_level = 1
             elif self.pet_time > 13.0 and self.pet_level == 1 and self.react("pet_more", now):
                 self.pet_level = 2
-        # краснеет после пяти секунд и понемногу остывает
-        goal = 1.0 if self.pet_time > 4.0 and now - self.pet_seen < 3.0 and self.enabled() else 0.0
-        step = dt / (1.2 if goal else 4.0)
+        # краснеет от долгого поглаживания или от реплики из BLUSH, потом понемногу остывает
+        goal = 1.0 if self.pet_time > 4.0 and now - self.pet_seen < 3.0 else 0.0
+        if now < self.blush_until:
+            goal = max(goal, self.blush_goal)
+        if not self.enabled():
+            goal = 0.0
+        step = dt / (1.2 if goal > self.blush else 4.0)
         self.blush = min(goal, self.blush + step) if goal > self.blush else max(goal, self.blush - step)
 
         if app.dragging and max(map(abs, app.win_vel)) > 60:
@@ -253,11 +281,7 @@ class Reactions:
             elif self.drag_time > 8.0 and self.drag_level == 1 and self.react("drag_more", now):
                 self.drag_level = 2
 
-        if self.bubble is not None and self.bubble.isVisible():
-            if now >= self.bubble_until or not app.window.isVisible():
-                self.bubble.hide()
-            else:
-                self.place()
+        self.speak_next(now)
 
         if now >= self.next_look:
             self.next_look = now + 2.0

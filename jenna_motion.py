@@ -113,11 +113,11 @@ class Motion:
         changing = self.change is not None
         if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
             self.change = None                  # последний кадр смены ещё нарисуется
-        moving = changing or 0.0 < self.reactions.blush < 1.0 or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
+        moving = changing or self.reactions.blush != self.painted_blush or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
             max(map(abs, self.spring + self.chest_pos + self.skirt_pos)) > 0.02
         if not moving and now - self.last_paint < self.paint_every - 0.004:
             return
-        self.last_paint = now
+        self.last_paint, self.painted_blush = now, self.reactions.blush
         chest = tuple(self.chest_pos)
         if max(map(abs, self.chest_pos)) < 0.08 and max(map(abs, self.chest_speed)) < 0.8:
             chest = (0.0, 0.0)                  # в покое грудь неподвижна
@@ -329,7 +329,7 @@ class Motion:
 
     def feel(self, chain=False):
         """Ойкает, если звуки включены и она сейчас не говорит."""
-        if self.config.get("sounds", True) and not self.speaking:
+        if self.config.get("sounds", True) and not self.speaking and not self.reactions.holding(time.monotonic()):
             if self.voice_of_feelings.play(chain=chain):
                 self.quiet_until = max(self.quiet_until, time.monotonic() + 0.8)   # себя не слушает
 

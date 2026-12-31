@@ -79,23 +79,25 @@ class Animator:
             f = {"arms": {"l": up, "r": up}, "lids": 1 - 0.95 * k, "tilt": 5 * k, "bob": -5 * k, "mouth": 0.25 * k}
         elif self.name == "yawn":
             open_ = smooth((t - 0.4) / 0.8) * smooth((2.6 - t) / 0.6)
-            f = {"arms": {"r": (-30, -170, 2)}, "lids": 1 - 0.9 * open_, "mouth": 1.3 * open_, "tilt": -5 * open_}
+            f = {"arms": {"r": (-82, -138, 2)}, "lids": 1 - 0.9 * open_, "mouth": 1.3 * open_, "tilt": -5 * open_}
         elif self.name == "doze":
             sleep = smooth(t / 3.0) * smooth((self.length - t) / 0.6)
             nod = math.sin(t * 1.1)
             f = {"lids": 1 - sleep, "tilt": (9 + 2 * nod) * sleep, "drop": (4 + 1.5 * nod) * sleep,
                  "zzz": t if sleep > 0.8 else 0}
         elif self.name == "skirt":
-            tug = (7 + 3 * wiggle, -28 - 8 * wiggle, 1)
-            f = {"arms": {"l": tug, "r": tug}, "drop": 2 * k, "tilt": 3 * k}
+            # ладони на поясе юбки по бокам, чуть подтягивают вниз
+            f = {"arms": {"l": (18 - 2 * wiggle, -79 + 5 * wiggle, 1), "r": (21 - 2 * wiggle, -82 + 5 * wiggle, 1)},
+                 "drop": 2 * k, "tilt": 3 * k}
         elif self.name == "top":
-            tug = (-8, -55 - 7 * wiggle, 1)
-            f = {"arms": {"l": tug, "r": tug}, "drop": 2 * k}
+            # берётся за ткань на боках и одёргивает вниз
+            f = {"arms": {"l": (26 - 3 * wiggle, -99 + 7 * wiggle, 1), "r": (28 - 3 * wiggle, -102 + 7 * wiggle, 1)},
+                 "drop": 2 * k}
         elif self.name == "hair":
             f = {"arms": {"r": (100 + 6 * math.sin(t * 6), 110 + 14 * math.sin(t * 6), 2)},
                  "tilt": 6 * k, "lids": 1 - 0.5 * k}
         elif self.name == "glasses":
-            f = {"arms": {"r": (-28, -175, 2)}, "tilt": 3 * k}
+            f = {"arms": {"r": (-92, -155, 2)}, "tilt": 3 * k}
             if t > 0.8 and not self.swapped:
                 self.swapped = swap = True
         elif self.name == "dance":

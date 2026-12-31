@@ -116,6 +116,7 @@ class JennaApp(Motion, Menu, Replies):
         # как часто перерисовывать в покое; физика и окно обновляются ~60 раз/с
         self.paint_every = 1.0 / max(10.0, min(60.0, fps))
         self.last_paint = 0.0
+        self.painted_blush = 0.0
         self.blink_started = 0.0
         self.talk_started = 0.0
         self.started_at = time.monotonic()
