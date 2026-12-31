@@ -99,7 +99,10 @@ class Avatar(QWidget):
 
     def sprite_point(self, point):
         """Точка окна -> координаты спрайта в обычном размере."""
-        return point / self.app.scale - PAD
+        point = point / self.app.scale - PAD
+        if self.app.mirrored:
+            point.setX(self.app.character.size[0] - point.x())
+        return point
 
     def paintEvent(self, event):
         p = QPainter(self)

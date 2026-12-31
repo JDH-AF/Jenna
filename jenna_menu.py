@@ -63,11 +63,25 @@ class Menu:
             self.cloud_action.setChecked(True)
         if self.character.wardrobe:
             self.build_wardrobe(self.menu.addMenu("Гардероб"))
+        self.build_mirror(self.menu.addMenu("Поворот"))
         self.menu.addSeparator()
         self.menu.addAction("Настройки…", lambda: self.open_settings("settings"))
         self.menu.addSeparator()
         self.menu.addAction("Закрыть Дженну", self.quit)
         style_menu(self.menu)
+
+    def build_mirror(self, menu):
+        group = QActionGroup(menu)
+        current = self.config.get("mirror", "auto")
+        for mode, title in (("auto", "Сама, по стороне экрана"), ("off", "Обычный"), ("on", "Зеркальный")):
+            action = menu.addAction("", lambda m=mode: self.set_mirror(m))
+            self.mark(action, title)
+            group.addAction(action)
+            action.setChecked(mode == current)
+
+    def set_mirror(self, mode):
+        self.config["mirror"] = mode
+        save_json(CONFIG_PATH, self.config)
 
     def first_start(self):
         fresh = not self.config.get("onboarded")

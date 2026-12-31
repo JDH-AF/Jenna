@@ -280,6 +280,13 @@ class Character:
         """s: t, spring (h, v), chest (x, y), eye_l, eye_r (0 закрыт .. 1 открыт),
         gaze (-1..1, -1..1), mouth (0..1), pull {("arm"|"leg", "l"|"r"): градусы}."""
         p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.save()
+        if s.get("mirror"):                   # отражается целиком; то, что задано в экранных осях, тоже
+            p.translate(self.size[0], 0)
+            p.scale(-1.0, 1.0)
+            flip = lambda pair: (-pair[0], pair[1])
+            s = dict(s, spring=flip(s["spring"]), chest=flip(s["chest"]), gaze=flip(s["gaze"]),
+                     skirt=flip(s.get("skirt", (0.0, 0.0))))
         t = s["t"]
         h, v = (max(-1.0, min(1.0, value)) for value in s["spring"])
         breath = math.sin(t * 1.6)
@@ -429,6 +436,7 @@ class Character:
         for waiting_layer in waiting[2]:
             forearm(waiting_layer)
         p.restore()
+        p.restore()                           # конец отражения: буквы не переворачиваются
         if s.get("zzz"):                      # дрёма: над головой всплывают буквы
             font = p.font()
             for i in range(3):

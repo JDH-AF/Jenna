@@ -2,10 +2,11 @@
 
 import math
 import random
+import sys
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCursor, QPainter, QPixmap
+from PySide6.QtGui import QCursor, QGuiApplication, QPainter, QPixmap
 
 import jenna_looks
 from jenna_render import POSES, REST
@@ -21,6 +22,16 @@ PET_STROKE = 20          # короче этого (в точках спрайт
 PET_STROKES = 4          # туда-сюда два раза
 LIMB_ZONES = ((70, 130, 128, 300), (242, 130, 300, 300),   # руки
               (90, 330, 320, 635))                          # ноги
+
+
+def button_held():
+    """Нажата ли левая кнопка на самом деле: событие об отпускании иногда теряется."""
+    if sys.platform == "win32":
+        import ctypes
+        user = ctypes.windll.user32
+        key = 0x02 if user.GetSystemMetrics(23) else 0x01       # кнопки могут быть поменяны местами
+        return bool(user.GetAsyncKeyState(key) & 0x8000)
+    return bool(QGuiApplication.mouseButtons() & Qt.LeftButton)
 
 
 class Motion:
@@ -41,9 +52,26 @@ class Motion:
     def clamp(v, lo, hi):
         return max(lo, min(hi, v))
 
+    def update_mirror(self):
+        """В режиме «авто» она наклоняет голову к середине экрана."""
+        mode = self.config.get("mirror", "auto")
+        if mode != "auto":
+            mirrored = mode == "on"
+        elif self.dragging or self.falling or self.pulled:
+            return                            # пока несут, не переворачивается
+        else:
+            x, y = self.position()
+            left, _, right, _ = work_area(self.window, x, y, *self.canvas_size)
+            share = (x + self.canvas_size[0] / 2 - left) / max(1, right - left)
+            # у самой середины остаётся как была, чтобы не мигала
+            mirrored = True if share < 0.45 else False if share > 0.55 else self.mirrored
+        if mirrored != self.mirrored:
+            self.mirrored, self.last_paint = mirrored, 0.0
+
     def make_pose(self, now):
         return {"t": now - getattr(self, "started_at", now), "spring": (0.0, 0.0), "chest": (0.0, 0.0),
-                "eye_l": 1.0, "eye_r": 1.0, "gaze": (0.0, 0.0), "mouth": 0.0, "pull": {}, "right_eye": (0, 0)}
+                "eye_l": 1.0, "eye_r": 1.0, "gaze": (0.0, 0.0), "mouth": 0.0, "pull": {}, "right_eye": (0, 0),
+                "mirror": getattr(self, "mirrored", False)}
 
     def update_gaze(self, dt):
         cursor = QCursor.pos()
@@ -96,6 +124,7 @@ class Motion:
         self.mouth = mouth
         self.update_gaze(dt)
         self.update_pull(dt)
+        self.update_mirror()
         self.reactions.tick(now, dt)
 
         if not self.window.isVisible():
@@ -222,7 +251,10 @@ class Motion:
                 x, y = self.position()
                 px, py = layer.pivot
                 held = math.atan2(self.grab_point[1] - py, self.grab_point[0] - px)
-                now_at = math.atan2((cursor.y() - y) / self.scale - py, (cursor.x() - x) / self.scale - px)
+                across = (cursor.x() - x) / self.scale
+                if self.mirrored:
+                    across = self.character.size[0] - across
+                now_at = math.atan2((cursor.y() - y) / self.scale - py, across - px)
                 turn = math.degrees(math.atan2(math.sin(now_at - held), math.cos(now_at - held)))
                 limit = 50 if self.pulled[0] == "arm" else 24
                 goal = self.clamp(turn * 1.6, -limit, limit)
@@ -236,6 +268,8 @@ class Motion:
         self.last_tick = now
         self.frame_dt = dt
         raw = [0.0, 0.0]
+        if self.dragging and not button_held():
+            self.stop_drag()                  # кнопку отпустили, а мы не узнали: не липнем к курсору
         if self.dragging:
             cursor = QCursor.pos()
             px, py = cursor.x(), cursor.y()
@@ -282,6 +316,8 @@ class Motion:
             left -= s
 
     def stop_drag(self):
+        if not self.dragging:
+            return                            # уже отпустили
         self.dragging = False
         self.drag_offset = None
         x, y = self.position()
