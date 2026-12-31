@@ -773,6 +773,41 @@ def loudness(path):
     top = sorted(values)[int(len(values) * 0.9)] or max(values)
     return [0.0 if v < top * 0.12 else min(1.0, 0.15 + 0.85 * v / top) for v in values]
 
+class VoskVoice:
+    """Голос Vosk-TTS: модель должна быть уже скачана (py voices.py)."""
+    MODEL = "vosk-model-tts-ru-0.9-multi"
+
+    def __init__(self):
+        self.synth, self.loading = None, False
+
+    def folder(self):
+        for base in (".cache/vosk", "AppData/Local/vosk"):
+            path = Path.home() / base / self.MODEL
+            if (path / "model.onnx").exists():
+                return path
+        return None
+
+    def load(self):
+        """Грузит модель в фоне: пока не загрузилась, говорит прежний голос."""
+        if self.synth is not None or self.loading:
+            return
+        self.loading = True
+
+        def work():
+            try:
+                from vosk_tts import Model, Synth
+                self.synth = Synth(Model(model_path=self.folder()))
+            except Exception as exc:
+                voice_log(f"голос Vosk не загрузился: {exc}")
+            self.loading = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def ready(self, name):
+        return self.synth is not None
+
+    def synthesize(self, name, speaker, pitch, text, path):
+        self.synth.synth(text, str(path), speaker_id=int(speaker))
+
 class Speaker:
     def __init__(self, voice, pitch=8):
         self.voice = voice
@@ -780,6 +815,9 @@ class Speaker:
         self.generation = 0
         self.process = None
         self.silero = Silero()
+        self.vosk = VoskVoice()
+        if voice.startswith("vosk:"):
+            self.vosk.load()
         self.sound = None                   # что звучит сейчас: (начало, громкости) или (начало, None)
 
     def level(self, now=None):
@@ -812,8 +850,8 @@ class Speaker:
             nonlocal text
             try:
                 voice = self.voice
-                if not isinstance(text, str) and not (voice.startswith("silero:") and sys.platform == "win32"
-                                                      and self.silero.ready(voice.split(":")[1])):
+                if not isinstance(text, str) and not (voice.startswith(("silero:", "vosk:")) and sys.platform == "win32"
+                                                      and self.engine(voice).ready(voice.split(":")[1])):
                     pieces = []                 # запасным голосам нужен весь текст сразу
                     while number == self.generation:
                         try:
@@ -824,10 +862,10 @@ class Speaker:
                             break
                         pieces.append(piece)
                     text = " ".join(pieces)
-                if voice.startswith("silero:"):
+                if voice.startswith(("silero:", "vosk:")):
                     if self.local(voice, text, number, begin):
                         return
-                    voice = "ru-RU-SvetlanaNeural"      # пока Silero не готов
+                    voice = "ru-RU-SvetlanaNeural"      # пока голос не готов
                 if not (importlib.util.find_spec("edge_tts") and self.neural(text, number, begin, voice)):
                     self.system_voice(text, number, begin)
             except Exception:
@@ -837,10 +875,14 @@ class Speaker:
                 on_end()
         threading.Thread(target=work, daemon=True).start()
 
+    def engine(self, voice):
+        return self.vosk if voice.startswith("vosk:") else self.silero
+
     def local(self, voice, text, number, begin):
-        """Голос Silero. False, если он ещё не скачан или не загрузился."""
+        """Голос Silero или Vosk. False, если он ещё не скачан или не загрузился."""
         _, name, speaker = voice.split(":")
-        if sys.platform != "win32" or not self.silero.ready(name):
+        engine = self.engine(voice)
+        if sys.platform != "win32" or not engine.ready(name):
             return False
         def parts():
             if isinstance(text, str):
@@ -872,7 +914,7 @@ class Speaker:
                     if number != self.generation:
                         return
                     path = Path(tempfile.gettempdir()) / f"jenna_voice_{os.getpid()}_{number}_{index}.wav"
-                    self.silero.synthesize(name, speaker, self.pitch, part, path)
+                    engine.synthesize(name, speaker, self.pitch, part, path)
                     ready.put(path)
             except Exception:
                 pass
@@ -1543,6 +1585,8 @@ class JennaApp:
         self.config = read_json(CONFIG_PATH, DEFAULT_CONFIG)
         for k, v in DEFAULT_CONFIG.items():
             self.config.setdefault(k, v)
+        if self.config.get("tier") not in jenna_fast.TIERS:
+            self.config["tier"] = "standard"
         self.history = read_json(HISTORY_PATH, [])
         if not isinstance(self.history, list):
             self.history = []
@@ -1638,6 +1682,10 @@ class JennaApp:
         self.menu = QMenu()
         # кнопки
         self.menu.addAction("Открыть чат", self.open_chat)
+        geralt = self.menu.addAction("")
+        self.mark(geralt, "Мужской голос (для прикола)")
+        geralt.setChecked(self.config.get("voice", "").startswith("vosk:"))
+        geralt.toggled.connect(self.set_male_voice)
         self.menu.addSeparator()
         # выбор из списка
         models = self.menu.addMenu("Модель")
@@ -2254,6 +2302,21 @@ class JennaApp:
         save_json(CONFIG_PATH, self.config)
         self.last_paint = 0.0
         self.window.update()
+
+    def set_male_voice(self, value):
+        """Включает пятый голос Vosk и возвращает прежний."""
+        if value:
+            if self.speaker.vosk.folder() is None or not importlib.util.find_spec("vosk_tts"):
+                messagebox.showinfo("Дженна", "Сначала один раз выполни:\n\npy -m pip install vosk-tts\npy voices.py")
+                return
+            self.config["voice_before"] = self.speaker.voice
+            voice = "vosk:ru:4"
+            self.speaker.vosk.load()
+        else:
+            voice = self.config.get("voice_before") or "ru-RU-SvetlanaNeural"
+        self.speaker.voice = self.config["voice"] = voice
+        save_json(CONFIG_PATH, self.config)
+        self.load_current_voice()
 
     def set_thinking(self, value):
         self.config["thinking"] = bool(value)
