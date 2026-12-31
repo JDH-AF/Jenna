@@ -112,12 +112,15 @@ def places(known_folder):
     return result
 
 
-def index(known_folder, fresh=False):
+def index(known_folder, fresh=False, progress=None):
     with _lock:
         if fresh or time.monotonic() - _cache["time"] > CACHE_SECONDS:
             items = []
-            for root, depth, rank in places(known_folder):
+            roots = places(known_folder)
+            for number, (root, depth, rank) in enumerate(roots, 1):
                 _walk(root, depth, rank, items, len(items) + 4000)
+                if progress:
+                    progress(number, len(roots))
             _cache.update(time=time.monotonic(), items=items)
         return _cache["items"]
 
@@ -242,12 +245,12 @@ SPOKEN = {"deltarune": "дельтарун,дельта рун", "undertale": "�
           "terraria": "террария", "valorant": "валорант", "obs": "обс", "word": "ворд", "excel": "эксель"}
 
 
-def scan(known_folder, root):
+def scan(known_folder, root, progress=None):
     """Ярлыки и программы с рабочего стола и из «Пуска» -> ключи в aliases.json. Возвращает их число."""
     path = root / "aliases.json"
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     apps = 0
-    for title, item, rank, is_dir in index(known_folder, fresh=True):
+    for title, item, rank, is_dir in index(known_folder, fresh=True, progress=progress):
         if rank >= 2 or is_dir or item.suffix.lower() not in (".lnk", ".url", ".exe"):
             continue
         apps += 1

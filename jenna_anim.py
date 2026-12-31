@@ -6,8 +6,6 @@ import sys
 
 # действие -> сколько секунд длится
 LENGTH = {"stretch": 3.6, "yawn": 3.2, "doze": 14.0, "skirt": 2.4, "top": 2.4, "hair": 3.2, "glasses": 1.8}
-TITLES = {"stretch": "Потянуться", "yawn": "Зевнуть", "doze": "Подремать", "skirt": "Поправить юбку",
-          "top": "Поправить майку", "hair": "Поправить волосы", "glasses": "Снять или надеть очки", "dance": "Танцевать"}
 
 
 def smooth(x):
@@ -44,14 +42,18 @@ class Animator:
         elif self.quiet > 3.0:
             self.music = False
 
-    def frame(self, now, busy, skirt):
-        """Возвращает (кадр, пора_ли_сменить_очки). Кадр: arms, lids, mouth, tilt, drop, sway, bob, zzz."""
+    def frame(self, now, busy, skirt, idle=True):
+        """idle: можно ли начинать действия от скуки. Возвращает (кадр, пора_ли_сменить_очки). Кадр: arms, lids, mouth, tilt, drop, sway, bob, zzz."""
         if busy:
             if self.name:
                 self.stop(now)
             return {}, False
         if self.music and self.name != "dance":
             self.play("dance", now)
+        if not idle and self.name != "dance":
+            if self.name:
+                self.stop(now)
+            return {}, False
         if self.name is None:
             if now >= self.glasses_at:
                 self.glasses_at = now + random.uniform(240, 600)

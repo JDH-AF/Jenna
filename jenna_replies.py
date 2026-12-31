@@ -15,6 +15,7 @@ import jenna_fast
 import jenna_extra
 import jenna_looks
 import jenna_brains
+import jenna_intents
 import jenna_system
 from jenna_render import POSES
 from jenna_model import http_json, server_models, ACTIONS_PROMPT, TOOLS, clean_history, pick_model, stream_chat, strip_thinking, wants_actions
@@ -52,7 +53,8 @@ class Replies:
             return "Уже тут."
         if key == "hide":
             self.window.hide()
-            return "Прячусь. Позови: «Дженна, вернись»."
+            call = "Напиши «вернись»" if self.config.get("chat_only") else "Позови: «Дженна, вернись»"
+            return f"Прячусь. {call}."
         if key == "show":
             self.window.show()
             return "Я тут!"
@@ -191,6 +193,9 @@ class Replies:
 
     def say(self, text, on_start):
         """Озвучивает ответ; пока он звучит, микрофон не слушает."""
+        if self.config.get("chat_only"):
+            on_start()                               # без голоса: сразу печатаем
+            return
         self.speaking = True
         self.reply_number += 1
         reply = self.reply_number
@@ -222,6 +227,8 @@ class Replies:
         if sys.platform == "win32":
             import winsound
             winsound.MessageBeep(winsound.MB_ICONASTERISK)
+        if self.config.get("chat_only"):
+            self.open_chat()                         # вслух не скажет, поэтому показывает
         self.celebrate()
         self.say(text, lambda: self.set_talking(True))
 
@@ -231,7 +238,7 @@ class Replies:
         try:
             if do in ("shutdown", "reboot", "abort"):
                 if do != "abort" and not self.config.get("allow_power"):
-                    return "У меня нет на это разрешения. Включи в меню: «Выключать и перезагружать компьютер»."
+                    return "У меня нет на это разрешения. Включи в настройках: «Выключать и перезагружать компьютер»."
                 jenna_system.power(do)
                 if do == "abort":
                     return "Отменила."
@@ -249,7 +256,7 @@ class Replies:
                     open_in_system(link if link.startswith("spotify:") else Path(link))
                 return f"Открываю: {action['module']['name']}."
             elif do == "no_module":
-                return "Сначала добавь ссылку: меню → Модули → Добавить."
+                return "Сначала добавь ссылку: настройки, вкладка «Модули»."
             else:
                 jenna_system.media(do)
         except Exception as exc:
@@ -289,9 +296,6 @@ class Replies:
         limit = int(self.config.get("max_tokens", 500))
         if tools:
             temperature, limit = min(temperature, 0.5), max(limit, 1500)   # точнее и без обрыва файлов
-        thinking = bool(self.config.get("thinking", False))
-        if thinking:
-            limit = max(limit, 4000)
         if mode == "ollama":
             payload = {"model": model, "messages": messages, "stream": False,
                        "options": {"temperature": temperature, "num_predict": limit, "num_ctx": 8192}}
@@ -303,9 +307,9 @@ class Replies:
         if tools:
             payload["tools"] = tools
         if mode == "ollama":
-            payload["think"] = thinking
+            payload["think"] = False
         elif "127.0.0.1" in base or "localhost" in base:
-            payload["chat_template_kwargs"] = {"enable_thinking": thinking}
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
         return url, payload
 
     def request_message(self, mode, base, model, messages, tools):
@@ -331,19 +335,21 @@ class Replies:
             mode, base, model = "openai", LOCAL_URL + "/v1", "local"
         history = clean_history(history)
         self.action_log = []
-        if history and history[-1]["role"] == "user":
+        said = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
+        said = jenna_intents.canonical(said, self.config.get("modules", [])) or said
+        if said:
             if re.match(r"(?i)\s*(?:привет|здравствуй|доброе утро|добрый (?:день|вечер))", history[-1]["content"]):
                 self.gesture("wave", 2.5)
-            key = jenna_fast.own_command(history[-1]["content"])
+            key = jenna_fast.own_command(said)
             if key:
                 return self.on_main(lambda: self.own_action(key))
-            action = jenna_system.command(history[-1]["content"], self.config.get("modules", []))
+            action = jenna_system.command(said, self.config.get("modules", []))
             if action:
                 return self.system_action(action)
-            clothes = jenna_looks.command(history[-1]["content"])
+            clothes = jenna_looks.command(said)
             if clothes:
                 return self.on_main(lambda: self.change_clothes(clothes))
-            extra = jenna_extra.command(history[-1]["content"])
+            extra = jenna_extra.command(said)
             if extra:
                 answer = self.extra_action(extra)
                 if answer is not None:
@@ -356,7 +362,7 @@ class Replies:
                 result = file_command(history[-1]["content"], self.confirm, bool(cloud))
                 if result is not None:
                     return self.file_reply(result)
-                result = fast_command(history[-1]["content"], self.confirm, self.copy_text)
+                result = fast_command(said, self.confirm, self.copy_text)
             except Exception as exc:
                 result = f"Ошибка: {exc}"
             if result is not None:

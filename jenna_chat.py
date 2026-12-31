@@ -159,11 +159,12 @@ class ChatWindow(QWidget):
             self.app.set_talking(True)
             self.type_text(answer, 0)
             return
-        self.set_status("Дженна готовит голос…")
+        if not self.app.config.get("chat_only"):
+            self.set_status("Дженна готовит голос…")
         def start():
             self.app.set_talking(True)
             self.set_status("Дженна отвечает…")
-            self.type_text(answer, 0, 60)
+            self.type_text(answer, 0, 30 if self.app.config.get("chat_only") else 60)
         self.app.say(spoken, start)
 
     def stream_part(self, part):

@@ -76,18 +76,6 @@ SERVICES = (("music.yandex", "Яндекс Музыка", "music"), ("spotify", 
             ("kinopoisk", "Кинопоиск", "video"), ("netflix", "Нетфликс", "video"), ("youtube", "Ютуб", "video"))
 
 
-LINK_HINT = (
-    "Открой в браузере то, что должно включаться, и скопируй адрес (или «Поделиться» → «Скопировать ссылку»).\n\n"
-    "Яндекс Музыка: плейлист, например «Мне нравится»\n"
-    "    https://music.yandex.ru/users/ЛОГИН/playlists/3\n"
-    "    (адрес может выглядеть иначе, бери тот, что у тебя)\n"
-    "Спотифай: https://open.spotify.com/playlist/…\n"
-    "Ютуб: ссылка на видео или плейлист, https://www.youtube.com/watch?v=…\n"
-    "Кинопоиск: https://hd.kinopoisk.ru или страница фильма\n"
-    "Своя музыка: путь к папке, например C:\\Users\\Имя\\Music\n\n"
-    "Вставь ссылку или путь:")
-
-
 def guess_service(link):
     return next(((name, kind) for part, name, kind in SERVICES if part in link.lower()), ("Моя музыка", "music"))
 

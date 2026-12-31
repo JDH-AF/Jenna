@@ -65,13 +65,15 @@ class JennaApp(Motion, Menu, Replies):
             self.config["max_tokens"] = 500
         if self.config.get("tier") not in jenna_fast.TIERS:
             self.config["tier"] = "standard"
+        self.config.pop("thinking", None)            # режим размышлений убран
         self.history = read_json(HISTORY_PATH, [])
         if not isinstance(self.history, list):
             self.history = []
 
-        self.chat = None
+        self.chat = self.settings = None
         self.speaker = Speaker(self.config.get("voice", "ru-RU-SvetlanaNeural"),
                                int(self.config.get("voice_pitch", 8)))
+        self.speaker.muted = bool(self.config.get("chat_only"))
         self.listener = None
         self.action_log, self.recent_actions, self.reply_number = [], [], 0
         self.loading_voices = set()
@@ -314,6 +316,8 @@ class JennaApp(Motion, Menu, Replies):
 
     def quit(self):
         self.timer.stop()
+        if self.settings is not None:
+            self.settings.hide()                 # несохранённые настройки не должны мешать выходу
         if self.listener is not None:
             self.listener.stopped.set()
         self.speaker.stop()

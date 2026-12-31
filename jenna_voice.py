@@ -253,6 +253,7 @@ class Speaker:
         self.vosk = VoskVoice()
         if voice.startswith("vosk:"):
             self.vosk.load()
+        self.muted = False                  # режим «только чат»
         self.sound = None                   # что звучит сейчас: (начало, громкости) или (начало, None)
 
     def level(self, now=None):
@@ -274,6 +275,10 @@ class Speaker:
 
     def speak(self, text, on_start, on_end):
         self.stop()
+        if self.muted:
+            on_start()
+            on_end()
+            return
         number = self.generation
 
         def work():

@@ -103,7 +103,8 @@ class Motion:
                     or self.falling or self.pulled or self.change or now < self.arm_until)
         music = self.config.get("dance", True) and not self.speaking and felt is None
         self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
-        self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none")
+        self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none",
+                                              self.config.get("animations", True))
         if swap:
             worn = self.current_look().get("glasses")
             self.set_look({"glasses": "none" if worn == "on" else "on"}, animate=False)
@@ -142,7 +143,7 @@ class Motion:
         busy = self.replying or self.speaking
         if now >= self.next_fidget:             # от скуки иногда меняет позу сама
             self.next_fidget = now + random.uniform(45, 110)
-            if not busy and not self.animator.name and now >= self.arm_until:
+            if self.config.get("animations", True) and not busy and not self.animator.name and now >= self.arm_until:
                 self.gesture(random.choice(("cross", "cross", "hips")), random.uniform(7, 14))
         name = self.arm_pose if now < self.arm_until else None
         if name is None and self.replying and not self.talking:

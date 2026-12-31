@@ -2,22 +2,41 @@
 
 import re
 import subprocess
-import threading
 import time
+import threading
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QInputDialog, QLineEdit, QMenu
 
-import jenna_anim
 import jenna_download
 import jenna_fast
 import jenna_brains
-import jenna_system
-import jenna_setup
-from jenna_config import CONFIG_PATH, DEFAULT_CONFIG, MODEL_DIR, ROOT, SECRETS_PATH, read_json, save_json, voice_log
-from jenna_ui import later, SIZES, messagebox
+import jenna_settings
+from jenna_config import CONFIG_PATH, DEFAULT_CONFIG, MODEL_DIR, SECRETS_PATH, read_json, save_json
+from jenna_ui import later, SIZES, messagebox, work_area
 from jenna_model import server_models
-from jenna_actions import known_folder
+
+
+MENU_STYLE = """
+QMenu { background: #141115; color: #f6eee8; border: 1px solid #7a3d14; border-radius: 12px; padding: 6px;
+        font: 10pt "Segoe UI"; }
+QMenu::item { padding: 8px 28px 8px 14px; border-radius: 7px; margin: 1px 0; }
+QMenu::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ff7a1a, stop:1 #ffb347);
+                       color: #0f0d10; }
+QMenu::separator { height: 1px; background: #33282f; margin: 5px 10px; }
+QMenu::indicator { width: 0; }
+"""
+
+
+def style_menu(menu):
+    """Тёмное меню со скруглёнными углами, вместе со всеми подменю."""
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    menu.setStyleSheet(MENU_STYLE)
+    for action in menu.actions():
+        if action.menu():
+            style_menu(action.menu())
 
 
 class Menu:
@@ -44,61 +63,40 @@ class Menu:
             self.cloud_action.setChecked(True)
         if self.character.wardrobe:
             self.build_wardrobe(self.menu.addMenu("Гардероб"))
-        sizes = self.menu.addMenu("Размер")
-        self.size_actions, rulers = {}, QActionGroup(sizes)
-        for key, (title, factor) in SIZES.items():
-            action = sizes.addAction("", lambda k=key: self.set_size(k))
-            self.mark(action, f"{title} ({round(factor * 100)}%)")
-            rulers.addAction(action)
-            self.size_actions[key] = action
-        current = self.config.get("size")
-        self.size_actions[current if current in SIZES else "standard"].setChecked(True)
-
-        self.modules_menu = self.menu.addMenu("Модули")
-        self.fill_modules()
         self.menu.addSeparator()
-        # галочки
-        think = self.menu.addAction("")
-        self.mark(think, "Размышления (тщательные, но медленные ответы)")
-        think.setChecked(bool(self.config.get("thinking", False)))
-        think.toggled.connect(self.set_thinking)
-        self.power_action = self.menu.addAction("")
-        self.mark(self.power_action, "Выключать и перезагружать компьютер")
-        self.power_action.setChecked(bool(self.config.get("allow_power")))
-        self.power_action.toggled.connect(self.set_power)
-        self.menu.addSeparator()
-        self.menu.addAction("Просканировать игры и программы", self.scan_apps)
-        self.menu.addAction("Настроить меня заново…", self.run_setup)
+        self.menu.addAction("Настройки…", lambda: self.open_settings("settings"))
         self.menu.addSeparator()
         self.menu.addAction("Закрыть Дженну", self.quit)
+        style_menu(self.menu)
 
     def first_start(self):
-        if not self.config.get("onboarded"):
+        fresh = not self.config.get("onboarded")
+        if fresh:
+            self.config["onboarded"] = True
+            save_json(CONFIG_PATH, self.config)
             self.gesture("wave", 4.0)
-            self.speaker.speak(jenna_setup.HELLO, lambda: None, lambda: None)
-            self.run_setup()
-        self.start_listening()                     # слушать начинает после настройки
-
-    def run_setup(self):
-        answers = jenna_setup.ask(self.config)
-        self.config["onboarded"] = True
-        if answers:
-            for key in ("user_name", "city", "country", "allow_power"):
-                self.config[key] = answers[key]
-            if not answers["city"]:
-                self.config.pop("city")
-            self.power_action.setChecked(answers["allow_power"])
-        save_json(CONFIG_PATH, self.config)
-        if answers and answers["scan"]:
+            self.say(jenna_settings.HELLO, lambda: self.set_talking(True))
+            self.open_settings("settings")
             self.scan_apps()
+        if not self.config.get("chat_only"):
+            self.start_listening()
+
+    def open_settings(self, tab="settings"):
+        if self.settings is None:
+            self.settings = jenna_settings.SettingsWindow(self)
+        x, y = self.position()
+        left, top, right, bottom = work_area(self.window, x, y, *self.canvas_size)
+        width, height = self.settings.width(), min(self.settings.height(), bottom - top - 50)
+        self.settings.resize(width, height)
+        beside = x - width - 10 if x - left > width + 20 else min(right - width - 10, x + self.canvas_size[0] + 10)
+        if not self.settings.isVisible():
+            self.settings.move(max(left + 5, beside), max(top + 10, min(y + 30, bottom - height - 40)))
+        self.settings.open_tab(tab)
 
     def scan_apps(self):
-        def work():
-            try:
-                voice_log(f"сканирование: программ {jenna_fast.scan(known_folder, ROOT)}")
-            except Exception as exc:
-                voice_log(f"сканирование не удалось: {exc!r}")
-        threading.Thread(target=work, daemon=True).start()
+        """Открывает настройки, чтобы было видно полосу сканирования."""
+        self.open_settings("settings")
+        self.settings.scan()
 
     def show_menu(self, point):
         self.window.activateWindow()             # чтобы меню закрывалось щелчком мимо
@@ -151,40 +149,6 @@ class Menu:
         self.server = None
         self.cloud_action.setChecked(True)
 
-    def add_module(self):
-        link, ok = QInputDialog.getText(None, "Дженна", jenna_system.LINK_HINT)
-        link = link.strip().strip('"')
-        if not ok or not link:
-            return
-        if not jenna_system.valid_link(link):
-            messagebox.showinfo("Дженна", "Нужна ссылка https://…, spotify:… или путь к папке, песне или видео.")
-            return
-        guessed, kind = jenna_system.guess_service(link)
-        name, ok = QInputDialog.getText(None, "Дженна", "Как это называть?", QLineEdit.Normal, guessed)
-        if not ok or not name.strip():
-            return
-        kinds = ["Музыка", "Кино и видео"]
-        chosen, ok = QInputDialog.getItem(None, "Дженна", "Что это?", kinds, 0 if kind == "music" else 1, False)
-        if not ok:
-            return
-        modules = [m for m in self.config.get("modules", []) if m["name"].lower() != name.strip().lower()]
-        modules.append({"name": name.strip(), "url": link, "kind": "music" if chosen == kinds[0] else "video"})
-        self.config["modules"] = modules
-        save_json(CONFIG_PATH, self.config)
-        self.fill_modules()
-
-    def remove_module(self, name):
-        if messagebox.askyesno("Дженна", f"Убрать «{name}»?"):
-            self.config["modules"] = [m for m in self.config.get("modules", []) if m["name"] != name]
-            save_json(CONFIG_PATH, self.config)
-            self.fill_modules()
-
-    def fill_modules(self):
-        self.modules_menu.clear()
-        self.modules_menu.addAction("Добавить ссылку…", self.add_module)
-        for module in self.config.get("modules", []):
-            self.modules_menu.addAction(f"Убрать: {module['name']}", lambda n=module["name"]: self.remove_module(n))
-
     def set_power(self, value):
         self.config["allow_power"] = bool(value)
         save_json(CONFIG_PATH, self.config)
@@ -207,19 +171,6 @@ class Menu:
                 self.mark(action, item["title"])
                 group.addAction(action)
                 self.item_actions[slot, key] = action
-        menu.addSeparator()
-        action = menu.addAction("")
-        self.mark(action, "Звуки, когда гладят и когда падает")
-        action.setChecked(bool(self.config.get("sounds", True)))
-        action.toggled.connect(self.set_sounds)
-        actions = menu.addMenu("Анимации")
-        for key, title in jenna_anim.TITLES.items():
-            actions.addAction(title).triggered.connect(
-                lambda _=False, k=key: self.animator.play(k, time.monotonic()))
-        dance = menu.addAction("")
-        self.mark(dance, "Танцевать под музыку")
-        dance.setChecked(bool(self.config.get("dance", True)))
-        dance.toggled.connect(self.set_dance)
         look = self.config.get("look") or (
             {"top": "work"} if self.config.get("outfit") == "work" else {})
         if look and not self.config.get("skirt_by_default"):   # один раз: юбка в складку вместо «без юбки»
@@ -235,6 +186,26 @@ class Menu:
     def set_sounds(self, value):
         self.config["sounds"] = bool(value)
         save_json(CONFIG_PATH, self.config)
+
+    def set_animations(self, value):
+        self.config["animations"] = bool(value)
+        if not value:
+            self.gesture(None, 0)
+        save_json(CONFIG_PATH, self.config)
+
+    def set_chat_only(self, value):
+        """Только переписка: не говорит и не слушает микрофон."""
+        self.config["chat_only"] = self.speaker.muted = bool(value)
+        save_json(CONFIG_PATH, self.config)
+        if value:
+            self.speaker.stop()
+            if self.listener is not None:
+                self.listener.stopped.set()
+                self.listener = None
+            self.listen_until = self.attentive_until = 0.0
+            self.voice_turn = False
+        elif self.listener is None:
+            self.start_listening()
 
     def current_look(self):
         """Что надето: по одной вещи на раздел, неизвестные заменяются обычными."""
@@ -279,15 +250,10 @@ class Menu:
         x = centre - self.canvas_size[0] / 2
         self.move_window(x, min(ground - self.feet, self.floor_y(x, ground - self.feet)))
         self.stop_drag()                             # если стояла не на полу, упадёт
-        self.size_actions[key].setChecked(True)
         self.config["size"] = key
         save_json(CONFIG_PATH, self.config)
         self.last_paint = 0.0
         self.window.update()
-
-    def set_thinking(self, value):
-        self.config["thinking"] = bool(value)
-        save_json(CONFIG_PATH, self.config)
 
     def offer_download(self, tier):
         """Спрашивает и качает модель для уровня, которого нет в комплекте."""

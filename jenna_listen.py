@@ -36,12 +36,21 @@ def wants_stop(text):
     return any(w in STOP_WORDS for w in words) and any(WAKE_WORDS.fullmatch(w) for w in words)
 
 
+BEFORE_NAME = {"а", "ну", "эй", "так", "привет", "слушай", "ой", "эм", "ок", "окей", "хей"}
+
+
 def split_wake(text):
-    """(позвали ли, что сказано после имени). Имя ищется в первых трёх словах."""
+    """(позвали ли, что сказано кроме имени). Имя ищется в первых трёх словах или последним."""
     words = text.lower().split()
     for index, word in enumerate(words[:3]):
         if WAKE_WORDS.fullmatch(word.strip(".,!?")):
-            return True, " ".join(words[index + 1:])
+            after = words[index + 1:]
+            before = [w.strip(".,!?") for w in words[:index]]
+            if not after and any(w not in BEFORE_NAME for w in before):
+                after = words[:index]                   # «сколько время, дженна»
+            return True, " ".join(after)
+    if words and WAKE_WORDS.fullmatch(words[-1].strip(".,!?")):
+        return True, " ".join(words[:-1])               # «какие сегодня новости, дженна»
     return False, text
 
 
