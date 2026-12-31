@@ -376,7 +376,7 @@ def answer_delete(text):
 def close_app(noun, name):
     if sys.platform != "win32":
         return "Не умею закрывать окна на этой системе."
-    name = jenna_fast.aliases(ROOT).get(" ".join(jenna_fast.words_of(name)), name)
+    name = jenna_fast.aliases(ROOT).get(" ".join(jenna_fast.words_of(name)), name) # type: ignore
     found, tab = jenna_fast.pick_windows(jenna_fast.open_windows(), name, noun)
     if tab:
         return "Не закрываю: это вкладка в браузере. Скажи «закрой браузер», чтобы закрыть его целиком."
@@ -2474,7 +2474,7 @@ class JennaApp:
                 http_json(LOCAL_URL + "/health", timeout=3)
                 return
             except Exception:
-                if self.server.poll() is not None:
+                if self.server.poll() is not None: # type: ignore
                     log = (MODEL_DIR / "llama.log").read_text(encoding="utf-8", errors="replace")
                     raise RuntimeError("llama-server закрылся:\n" + log[-700:])
                 time.sleep(1)
@@ -2817,7 +2817,7 @@ class JennaApp:
                 results.append(result)
                 messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": result})
             for call in calls[5:]:
-                messages.append({"role": "tool", "tool_call_id": call.get("id", ""),
+                messages.append({"role": "tool", "tool_call_id": call.get("id", ""), # type: ignore
                                  "content": "Пропущено: слишком много действий сразу."})
             if len(calls) <= 5 and all(r.startswith(QUICK_DONE) for r in results):
                 message = {"content": message.get("content") or "Готово!"}   # без второго запроса к модели
@@ -2987,7 +2987,7 @@ class JennaApp:
 def make_application():
     global INVOKER
     qt = QApplication.instance() or QApplication(sys.argv[:1])
-    qt.setQuitOnLastWindowClosed(False)         # закрытие чата не закрывает Дженну
+    qt.setQuitOnLastWindowClosed(False)         # type: ignore # закрытие чата не закрывает Дженну
     if INVOKER is None:
         INVOKER = _Invoker()
     return qt
@@ -2996,7 +2996,7 @@ if __name__ == "__main__":
     qt = make_application()
     lock = QLockFile(str(ROOT / "jenna.lock"))
     lock.setStaleLockTime(0)
-    if not lock.tryLock(100) and lock.error() == QLockFile.LockFailedError:
+    if not lock.tryLock(100) and lock.error() == QLockFile.LockFailedError: # type: ignore
         messagebox.showinfo("Дженна", "Я уже запущена.")
         sys.exit()
     try:
