@@ -35,21 +35,19 @@ from PySide6.QtCore import QLockFile, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 import jenna_anim
-import jenna_reminders
 import jenna_ball
 import jenna_fast
 import jenna_looks
 import jenna_reactions
-from jenna_splash import Splash
 from jenna_render import Character
 from jenna_motion import Motion
 from jenna_menu import Menu
 from jenna_replies import Replies
 from jenna_ui import Avatar, SIZES, later, make_application, messagebox, work_area
-from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json, timing_log
+from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json
 from jenna_chat import ChatWindow
 from jenna_voice import LIP_STEP, SILERO_DIR, SILERO_INSTALL, Speaker, loudness
-from jenna_listen import FOLLOW_SECONDS, Listener, STOP_WORDS, WAKE_SECONDS, split_wake
+from jenna_listen import Listener, STOP_WORDS, WAKE_SECONDS, split_wake
 from jenna_model import http_json
 from jenna_actions import known_folder
 
@@ -91,7 +89,6 @@ class JennaApp(Motion, Menu, Replies):
         self.pet_until = 0.0
         self.listen_until = self.attentive_until = self.wink_until = 0.0
         self.listen_limit, self.name_partial = 0.0, False
-        self.recognizing = False            # фраза договорена, идёт точный разбор
         self.voice_turn = self.was_busy = False
         self.hop_base, self.hop_start, self.hop_height = None, 0.0, 18
         self.gaze_override, self.glance, self.glance_until = None, (3, 2), 0.0
@@ -140,8 +137,6 @@ class JennaApp(Motion, Menu, Replies):
         self.animator = jenna_anim.Animator(time.monotonic())
         self.blend, self.blinks_left = jenna_anim.Blend(), 0
         self.dance_until = 0.0
-        self.reminders = jenna_reminders.Reminders()
-        self.reminders_from, self.alarm_label = time.monotonic() + 15, ""
         self.sound_meter = jenna_anim.SoundMeter()
         self.act = {}                     # кадр текущей анимации
         self.download = None              # идущая загрузка модели
@@ -153,10 +148,7 @@ class JennaApp(Motion, Menu, Replies):
         threading.Thread(target=jenna_fast.index, args=(known_folder,), daemon=True).start()
 
         self.server = None
-        self.model_warming = False
         self.start_local_model()
-        if not self.config.get("chat_only"):
-            later(0, self.load_current_voice)   # голос грузится сразу, не дожидаясь микрофона
         atexit.register(self.stop_local_model)
 
         self.character = Character(CHARACTER_DIR)
@@ -173,56 +165,14 @@ class JennaApp(Motion, Menu, Replies):
         self.window.resize_to(self.scale)
         self.character.set_detail(self.scale, self.window.devicePixelRatioF())
         self.move_window(x, self.floor_y(x, bottom - height))
+        self.window.show()
 
         self.reactions = jenna_reactions.Reactions(self, time.monotonic())
         self.build_menu()
+        later(800, self.first_start)
         self.timer = QTimer()
         self.timer.setTimerType(Qt.PreciseTimer)#type: ignore
         self.timer.timeout.connect(self.animate)
-        self.splash = None
-        if self.warming_stage():
-            self.splash = Splash(self.quit)
-            self.splash.set_stage(self.warming_stage())
-            self.splash.show()
-            self.splash_timer = QTimer()
-            self.splash_timer.timeout.connect(self.check_warming)
-            self.splash_timer.start(100)
-        else:
-            self.appear()
-
-    def warming_stage(self):
-        """Что ещё греется; пустая строка, если всё готово."""
-        if self.model_warming:
-            return "Загружаю модель…"
-        voice = self.speaker.voice
-        if not self.config.get("chat_only"):
-            if voice.startswith("vosk:") and self.speaker.vosk.loading:
-                return "Загружаю голос…"
-            if voice.startswith("silero:"):
-                name = voice.split(":")[1]
-                # первое скачивание идёт минутами: его не ждём, пока говорит запасной голос
-                if name in self.loading_voices and (SILERO_DIR / f"{name}.pt").exists():
-                    return "Загружаю голос…"
-        return ""
-
-    def check_warming(self):
-        stage = self.warming_stage()
-        if stage:
-            self.splash.set_stage(stage)
-            return
-        self.splash_timer.stop()
-        self.splash.finish()
-        self.splash = None
-        self.appear()
-
-    def appear(self):
-        """Дженна выходит на экран и начинает жить."""
-        now = time.monotonic()
-        self.last_tick = self.started_at = now
-        self.reminders_from = now + 15
-        self.next_blink_at = now + random.uniform(*self.blink_range)
-        self.window.show()
-        later(800, self.first_start)
         self.timer.start(15)
 
     def open_chat(self):
@@ -265,29 +215,6 @@ class JennaApp(Motion, Menu, Replies):
                                                | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         except OSError as exc:
             messagebox.showerror("Локальная модель не запустилась", str(exc))
-            return
-        if self.config.get("warmup", True):
-            self.model_warming = True
-            threading.Thread(target=self.warm_model, daemon=True).start()
-
-    def warm_model(self):
-        """Холостой запрос: веса и промпт попадают в память до первого вопроса."""
-        server = self.server
-        try:
-            started = time.monotonic()
-            self.wait_local_model()
-            # один короткий запрос: с инструментами прогрев задерживал первый настоящий ответ
-            messages = [{"role": "system", "content": self.system_prompt(None)},
-                        {"role": "user", "content": "привет"}]
-            url, payload = self.build_request("openai", LOCAL_URL + "/v1", "local", messages, None)
-            http_json(url, dict(payload, max_tokens=1), timeout=300)
-            timing_log(f"прогрев модели: {time.monotonic() - started:.1f} с")
-        except Exception as exc:
-            if server is self.server:           # не из-за того, что модель сменили на ходу
-                timing_log(f"прогрев модели не получился: {exc}")
-        finally:
-            if server is self.server:
-                self.model_warming = False      # и при ошибке: иначе Дженна не появится совсем
 
     def wait_local_model(self, limit=150):
         deadline = time.monotonic() + limit
@@ -325,7 +252,6 @@ class JennaApp(Motion, Menu, Replies):
             error = ""
             try:
                 self.speaker.silero.prepare(name)
-                self.speaker.warm()
             except ImportError:
                 error = "Не установлены библиотеки. В командной строке выполни:\n\n" + SILERO_INSTALL
             except Exception as exc:
@@ -345,30 +271,10 @@ class JennaApp(Motion, Menu, Replies):
             lambda text: later(0, self.heard_partial, text),
             lambda: later(0, self.stop_talking),
             lambda text: split_wake(text)[0] or time.monotonic() < self.listen_until,
-            self.config.get("whisper_model", "small"),
-            lambda active: later(0, self.set_recognizing, active))
-
-    def chime(self):
-        """Тихий сигнал «услышала имя». Микрофон не отключается, чтобы не обрезать команду."""
-        path = ROOT / "character" / "sounds" / "hear.wav"
-        if self.config.get("sounds", True) and path.exists():
-            self.voice_of_feelings.start(path)
-
-    def set_recognizing(self, active):
-        now = time.monotonic()
-        if active:
-            if now >= self.listen_until:        # имя не поймалось на лету
-                self.chime()
-            else:                               # окно не должно истечь, пока разбираем
-                self.listen_until = max(self.listen_until, now + 30)
-        elif self.recognizing:
-            self.listen_until = min(self.listen_until, now + WAKE_SECONDS)
-        self.recognizing = active
+            self.config.get("whisper_model", "small"))
 
     def load_current_voice(self):
-        if self.speaker.voice.startswith("vosk:"):
-            self.speaker.vosk.load(self.speaker.warm)
-        elif self.speaker.voice.startswith("silero:"):
+        if self.speaker.voice.startswith("silero:"):
             self.load_voice(self.speaker.voice)
 
     def heard(self, text):
@@ -380,8 +286,6 @@ class JennaApp(Motion, Menu, Replies):
         if by_partial and not called and len(text.split()) == 1 and now < self.listen_until:
             return                              # это было имя, расслышанное иначе: ждём дальше
         if called and not rest:                 # только имя: ждём команду
-            if now >= self.listen_until:
-                self.chime()
             self.listen_until = now + WAKE_SECONDS
             self.listen_limit = now + 45
             return
@@ -407,12 +311,11 @@ class JennaApp(Motion, Menu, Replies):
         if self.replying:
             return
         if now < self.listen_until:             # говорит команду: не обрываем на полуслове
-            self.listen_until = max(self.listen_until, min(now + FOLLOW_SECONDS, self.listen_limit))
+            self.listen_until = max(self.listen_until, min(now + 6, self.listen_limit))
         elif split_wake(text)[0]:               # услышала имя: сразу начинает ждать
             self.listen_until = now + WAKE_SECONDS
             self.listen_limit = now + 45
             self.name_partial = True
-            self.chime()
 
     def listen_failed(self, error):
         self.listener = None

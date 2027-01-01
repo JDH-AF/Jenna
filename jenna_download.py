@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Скачивание больших моделей по просьбе: с докачкой и проверкой места на диске."""
+"""Скачивание больших файлов: с докачкой и проверкой, что скачалось то самое."""
 import shutil
 import urllib.error
 import urllib.request
 
 HF = "https://huggingface.co/igorls/"
-# уровень -> что скачать (Standard идёт в комплекте). size: гигабайты, для вопроса и проверки места
+# уровень -> что скачать. size: гигабайты, для вопроса и проверки места
 MODELS = {
+    "standard": {"title": "Standard", "size": 3.5, "file": "gemma-4-E2B-it-heretic-Q4_K_M.gguf",
+                 "url": HF + "gemma-4-E2B-it-heretic-GGUF/resolve/main/gemma-4-E2B-it-heretic-Q4_K_M.gguf"},
     "high": {"title": "High", "size": 5.3, "file": "gemma-4-E4B-it-heretic-Q4_K_M.gguf",
              "url": HF + "gemma-4-E4B-it-heretic-GGUF/resolve/main/gemma-4-E4B-it-heretic-Q4_K_M.gguf"},
     "smart": {"title": "Smart", "size": 7.4, "file": "gemma-4-12B-it-heretic-Q4_K_M.gguf",
@@ -22,8 +24,9 @@ def free_gb(folder):
     return shutil.disk_usage(folder).free / 1e9
 
 
-def download(url, target, cancelled, progress, opener=urllib.request.urlopen):
-    """Качает в «имя.part», потом переименовывает. Прерванная загрузка продолжается с того же места."""
+def download(url, target, cancelled, progress, opener=urllib.request.urlopen, magic=b"GGUF"):
+    """Качает в «имя.part», потом переименовывает. Прерванная загрузка продолжается с того же места.
+    magic: первые байты нужного файла (None: не проверять)."""
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
     have = part.stat().st_size if part.exists() else 0
@@ -33,10 +36,10 @@ def download(url, target, cancelled, progress, opener=urllib.request.urlopen):
     try:
         response = opener(urllib.request.Request(url, headers=headers), timeout=60)
     except urllib.error.HTTPError as exc:
-        if exc.code != 416 or not have:              # 416: качать дальше нечего или кусок испорчен
+        if exc.code != 416 or not have:  # 416: качать дальше нечего или кусок испорчен
             raise
         part.unlink()
-        return download(url, target, cancelled, progress, opener)
+        return download(url, target, cancelled, progress, opener, magic)
     with response:
         resumed = have and getattr(response, "status", 200) == 206
         done = have if resumed else 0
@@ -54,10 +57,12 @@ def download(url, target, cancelled, progress, opener=urllib.request.urlopen):
                 if total:
                     progress(done / total)
     if total and done < total:
-        raise OSError("загрузка оборвалась, нажми ещё раз: продолжит с того же места")
-    with open(part, "rb") as check:
-        if check.read(4) != b"GGUF":
+        raise OSError("загрузка оборвалась, запусти ещё раз: продолжит с того же места")
+    if magic:
+        with open(part, "rb") as check:
+            head = check.read(len(magic))
+        if head != magic:
             part.unlink()
-            raise OSError("скачался не файл модели")
+            raise OSError("скачался не тот файл")
     part.replace(target)
     return target
