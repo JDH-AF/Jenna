@@ -5,23 +5,32 @@ import threading
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QFont, QPalette, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
 from jenna_config import HISTORY_PATH, save_json, voice_log
-from jenna_ui import later
+from jenna_ui import dark_title_bar, later
 from jenna_model import recent_window, strip_thinking
 from jenna_voice import speech_text
 
 
+# цвета, скругления и шрифт как в меню по правой кнопке
 CHAT_STYLE = """
-QWidget#chat { background: #211b25; }
-QLabel#title { background: #302536; color: #ff9b55; font: bold 13pt "Segoe UI"; padding: 12px 14px; }
-QLabel#status { color: #bcaebb; font: 8pt "Segoe UI"; padding: 4px 12px 0 12px; }
-QTextEdit { background: #18141b; color: #f4eaf2; border: none; padding: 8px; font: 10pt "Segoe UI"; }
-QLineEdit { background: #332a38; color: white; border: none; padding: 10px; font: 10pt "Segoe UI"; }
-QPushButton { background: #d8753f; color: white; border: none; padding: 10px 14px; }
-QPushButton:disabled { background: #6d5247; }
+QWidget#chat { background: #141115; }
+QWidget { color: #f6eee8; font: 10pt "Segoe UI"; }
+QLabel#status { color: #9b9095; font-size: 9pt; padding: 0 14px; }
+QTextEdit, QLineEdit { background: #231f25; color: #f6eee8; border: 1px solid #33282f; border-radius: 12px;
+        selection-background-color: #ff7a1a; selection-color: #0f0d10; }
+QTextEdit { padding: 8px; }
+QLineEdit { padding: 8px 12px; }
+QTextEdit:focus, QLineEdit:focus { border-color: #7a3d14; }
+QPushButton { background: #ff7a1a; color: #0f0d10; border: none; border-radius: 12px; padding: 9px 16px; font-weight: bold; }
+QPushButton:hover { background: #ff8f3d; }
+QPushButton:disabled { background: #33282f; color: #9b9095; }
+QScrollBar:vertical { background: transparent; width: 8px; margin: 4px 0; }
+QScrollBar::handle:vertical { background: #7a3d14; border-radius: 4px; min-height: 30px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
 """
 
 
@@ -31,26 +40,23 @@ class ChatWindow(QWidget):
         self.app = app
         self.setObjectName("chat")
         self.setAttribute(Qt.WA_StyledBackground)
-        self.setWindowTitle("Jenna — локальный компаньон")
+        self.setWindowTitle("Чат")
         self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
         self.setStyleSheet(CHAT_STYLE)
         self.resize(440, 570)
         self.setMinimumSize(380, 440)
 
         box = QVBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("JENNA")
-        title.setObjectName("title")
-        box.addWidget(title)
-        self.status = QLabel("Локальный режим • двойной клик по персонажу открывает чат")
-        self.status.setObjectName("status")
-        self.status.setWordWrap(True)
-        box.addWidget(self.status)
+        box.setContentsMargins(10, 10, 10, 10)
         self.log = QTextEdit()
         self.log.setReadOnly(True)
+        self.log.setPlaceholderText("Скажи что-нибудь или напиши")
         box.addWidget(self.log, 1)
+        self.status = QLabel()           # виден только пока Дженна занята ответом
+        self.status.setObjectName("status")
+        self.status.hide()
+        box.addWidget(self.status)
         bottom = QHBoxLayout()
-        bottom.setContentsMargins(10, 0, 10, 10)
         self.entry = QLineEdit()
         self.entry.returnPressed.connect(lambda: self.send())
         bottom.addWidget(self.entry, 1)
@@ -62,18 +68,19 @@ class ChatWindow(QWidget):
         self.history = self.app.history[-24:]
         self.live = None                 # ответ, который ещё пишется
         self.notes = []
-        if not self.history:
-            self.add_line("jenna", "Привет! Я Дженна. Дважды кликни по мне, чтобы открыть чат, а правой кнопкой вызови меню.")
-        else:
-            for item in self.history[-14:]:
-                role = "user" if item.get("role") == "user" else "jenna"
-                self.add_line(role, item.get("content", ""))
+        for item in self.history[-14:]:
+            role = "user" if item.get("role") == "user" else "jenna"
+            self.add_line(role, item.get("content", ""))
+        palette = self.log.palette()
+        palette.setColor(QPalette.PlaceholderText, QColor("#6f656b"))
+        self.log.setPalette(palette)
+        dark_title_bar(self)
         self.entry.setFocus()
 
     def write(self, text, tag=None):
         style = QTextCharFormat()
-        colour, weight = {"user": ("#ffc08f", QFont.Bold), "jenna": ("#eea5cb", QFont.Bold),
-                          "system": ("#a99aaa", QFont.Normal)}.get(tag, ("#f4eaf2", QFont.Normal))
+        colour, weight = {"user": ("#ff7a1a", QFont.Bold), "jenna": ("#ffb67d", QFont.Bold),
+                          "system": ("#9b9095", QFont.Normal)}.get(tag, ("#f6eee8", QFont.Normal))
         style.setForeground(QColor(colour))
         style.setFontWeight(weight)
         style.setFontItalic(tag == "system")
@@ -90,6 +97,7 @@ class ChatWindow(QWidget):
 
     def set_status(self, text):
         self.status.setText(text)
+        self.status.setVisible(bool(text))
 
     def remember(self, role, content):
         self.history.append({"role": role, "content": content})
@@ -148,7 +156,7 @@ class ChatWindow(QWidget):
             hint = ("Проверь ключ, название модели и интернет." if self.app.config.get("cloud") else
                     "Проверь, что сервер модели запущен: подробности в файле model/llama.log.")
             self.add_line("system", "Не получилось связаться с моделью.\n" + error + "\n\n" + hint)
-            self.set_status("Модель пока не подключена.")
+            self.set_status("")
             return
         answer = strip_thinking(answer) or "…"
         self.remember("assistant", answer)
@@ -220,6 +228,6 @@ class ChatWindow(QWidget):
             if not self.app.speaking:
                 self.app.set_talking(False)
             self.send_btn.setEnabled(True)
-            self.set_status("Онлайн локально • история сохраняется на этом компьютере")
+            self.set_status("")
         else:
             later(delay, self.type_text, text, position + 1, delay)

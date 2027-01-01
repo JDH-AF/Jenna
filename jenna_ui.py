@@ -3,7 +3,7 @@
 import sys
 
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetricsF, QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QFontMetricsF, QColor, QFont, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 import jenna_looks
@@ -146,9 +146,50 @@ class Avatar(QWidget):
             self.app.open_chat()
 
 
+def dark_title_bar(window):
+    """Заголовок окна Windows в цветах меню. Где система это не умеет, остаётся обычным."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        handle = ctypes.c_void_p(int(window.winId()))
+        # тёмный режим (Windows 10+); рамка, фон и текст заголовка (Windows 11), цвета в виде 0x00BBGGRR
+        for attribute, value in ((20, 1), (34, 0x00143D7A), (35, 0x00151114), (36, 0x00E8EEF6)):
+            number = ctypes.c_int(value)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(handle, attribute, ctypes.byref(number), ctypes.sizeof(number))
+    except (OSError, AttributeError):
+        pass
+
+
+def app_icon():
+    """Значок для панели задач и заголовков: оранжевый круг с буквой."""
+    picture = QPixmap(64, 64)
+    picture.fill(Qt.transparent)
+    p = QPainter(picture)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#ff7a1a"))
+    p.drawEllipse(2, 2, 60, 60)
+    font = QFont("Segoe UI")
+    font.setPixelSize(38)
+    font.setBold(True)
+    p.setFont(font)
+    p.setPen(QColor("#141115"))
+    p.drawText(picture.rect(), Qt.AlignCenter, "Д")
+    p.end()
+    return QIcon(picture)
+
+
 def make_application():
     global INVOKER
+    if sys.platform == "win32":             # иначе в панели задач будет значок Python
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("JDH.Jenna")
+        except (OSError, AttributeError):
+            pass
     qt = QApplication.instance() or QApplication(sys.argv[:1])
+    qt.setWindowIcon(app_icon())
     qt.setQuitOnLastWindowClosed(False)         # type: ignore # закрытие чата не закрывает Дженну
     if INVOKER is None:
         INVOKER = _Invoker()

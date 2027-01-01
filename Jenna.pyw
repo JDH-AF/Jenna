@@ -211,7 +211,7 @@ class JennaApp(Motion, Menu, Replies):
             self.splash.set_stage(stage)
             return
         self.splash_timer.stop()
-        self.splash.close()
+        self.splash.finish()
         self.splash = None
         self.appear()
 
