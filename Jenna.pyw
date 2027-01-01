@@ -40,6 +40,7 @@ import jenna_ball
 import jenna_fast
 import jenna_looks
 import jenna_reactions
+from jenna_splash import Splash
 from jenna_render import Character
 from jenna_motion import Motion
 from jenna_menu import Menu
@@ -152,6 +153,7 @@ class JennaApp(Motion, Menu, Replies):
         threading.Thread(target=jenna_fast.index, args=(known_folder,), daemon=True).start()
 
         self.server = None
+        self.model_warming = False
         self.start_local_model()
         if not self.config.get("chat_only"):
             later(0, self.load_current_voice)   # голос грузится сразу, не дожидаясь микрофона
@@ -171,14 +173,56 @@ class JennaApp(Motion, Menu, Replies):
         self.window.resize_to(self.scale)
         self.character.set_detail(self.scale, self.window.devicePixelRatioF())
         self.move_window(x, self.floor_y(x, bottom - height))
-        self.window.show()
 
         self.reactions = jenna_reactions.Reactions(self, time.monotonic())
         self.build_menu()
-        later(800, self.first_start)
         self.timer = QTimer()
         self.timer.setTimerType(Qt.PreciseTimer)#type: ignore
         self.timer.timeout.connect(self.animate)
+        self.splash = None
+        if self.warming_stage():
+            self.splash = Splash(self.quit)
+            self.splash.set_stage(self.warming_stage())
+            self.splash.show()
+            self.splash_timer = QTimer()
+            self.splash_timer.timeout.connect(self.check_warming)
+            self.splash_timer.start(100)
+        else:
+            self.appear()
+
+    def warming_stage(self):
+        """Что ещё греется; пустая строка, если всё готово."""
+        if self.model_warming:
+            return "Загружаю модель…"
+        voice = self.speaker.voice
+        if not self.config.get("chat_only"):
+            if voice.startswith("vosk:") and self.speaker.vosk.loading:
+                return "Загружаю голос…"
+            if voice.startswith("silero:"):
+                name = voice.split(":")[1]
+                # первое скачивание идёт минутами: его не ждём, пока говорит запасной голос
+                if name in self.loading_voices and (SILERO_DIR / f"{name}.pt").exists():
+                    return "Загружаю голос…"
+        return ""
+
+    def check_warming(self):
+        stage = self.warming_stage()
+        if stage:
+            self.splash.set_stage(stage)
+            return
+        self.splash_timer.stop()
+        self.splash.close()
+        self.splash = None
+        self.appear()
+
+    def appear(self):
+        """Дженна выходит на экран и начинает жить."""
+        now = time.monotonic()
+        self.last_tick = self.started_at = now
+        self.reminders_from = now + 15
+        self.next_blink_at = now + random.uniform(*self.blink_range)
+        self.window.show()
+        later(800, self.first_start)
         self.timer.start(15)
 
     def open_chat(self):
@@ -223,6 +267,7 @@ class JennaApp(Motion, Menu, Replies):
             messagebox.showerror("Локальная модель не запустилась", str(exc))
             return
         if self.config.get("warmup", True):
+            self.model_warming = True
             threading.Thread(target=self.warm_model, daemon=True).start()
 
     def warm_model(self):
@@ -240,6 +285,9 @@ class JennaApp(Motion, Menu, Replies):
         except Exception as exc:
             if server is self.server:           # не из-за того, что модель сменили на ходу
                 timing_log(f"прогрев модели не получился: {exc}")
+        finally:
+            if server is self.server:
+                self.model_warming = False      # и при ошибке: иначе Дженна не появится совсем
 
     def wait_local_model(self, limit=150):
         deadline = time.monotonic() + limit

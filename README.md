@@ -177,6 +177,7 @@
 | `jenna_actions.py` | файлы и программы |
 | `jenna_voice.py`, `jenna_listen.py` | озвучка и микрофон |
 | `jenna_chat.py`, `jenna_ui.py` | окно чата и общее для окон |
+| `jenna_splash.py` | полоса загрузки, пока греются модель и голос |
 | `jenna_config.py` | пути и настройки |
 | `jenna_anim.py` | случайные анимации и танец |
 | `jenna_render.py`, `character/` | отрисовка и картинки персонажа (слои и `character.json`) |
