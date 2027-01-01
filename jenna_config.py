@@ -81,6 +81,17 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VOICE_LOG = ROOT / "voice.log"         # что происходит с микрофоном
 
 
+def timing_log(line):
+    """Сколько заняли прогрев и ответы: timing.log рядом с программой."""
+    try:
+        path = ROOT / "timing.log"
+        big = path.exists() and path.stat().st_size > 200_000
+        with open(path, "w" if big else "a", encoding="utf-8") as out:
+            out.write(time.strftime("%d.%m %H:%M:%S ") + line + "\n")
+    except OSError:
+        pass
+
+
 def voice_log(line, start=False):
     try:
         start = start or VOICE_LOG.exists() and VOICE_LOG.stat().st_size > 1_000_000   # не растёт вечно

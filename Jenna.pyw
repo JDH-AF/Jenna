@@ -45,7 +45,7 @@ from jenna_motion import Motion
 from jenna_menu import Menu
 from jenna_replies import Replies
 from jenna_ui import Avatar, SIZES, later, make_application, messagebox, work_area
-from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json
+from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json, timing_log
 from jenna_chat import ChatWindow
 from jenna_voice import LIP_STEP, SILERO_DIR, SILERO_INSTALL, Speaker, loudness
 from jenna_listen import FOLLOW_SECONDS, Listener, STOP_WORDS, WAKE_SECONDS, split_wake
@@ -153,6 +153,8 @@ class JennaApp(Motion, Menu, Replies):
 
         self.server = None
         self.start_local_model()
+        if not self.config.get("chat_only"):
+            later(0, self.load_current_voice)   # голос грузится сразу, не дожидаясь микрофона
         atexit.register(self.stop_local_model)
 
         self.character = Character(CHARACTER_DIR)
@@ -219,6 +221,25 @@ class JennaApp(Motion, Menu, Replies):
                                                | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         except OSError as exc:
             messagebox.showerror("Локальная модель не запустилась", str(exc))
+            return
+        if self.config.get("warmup", True):
+            threading.Thread(target=self.warm_model, daemon=True).start()
+
+    def warm_model(self):
+        """Холостой запрос: веса и промпт попадают в память до первого вопроса."""
+        server = self.server
+        try:
+            started = time.monotonic()
+            self.wait_local_model()
+            # один короткий запрос: с инструментами прогрев задерживал первый настоящий ответ
+            messages = [{"role": "system", "content": self.system_prompt(None)},
+                        {"role": "user", "content": "привет"}]
+            url, payload = self.build_request("openai", LOCAL_URL + "/v1", "local", messages, None)
+            http_json(url, dict(payload, max_tokens=1), timeout=300)
+            timing_log(f"прогрев модели: {time.monotonic() - started:.1f} с")
+        except Exception as exc:
+            if server is self.server:           # не из-за того, что модель сменили на ходу
+                timing_log(f"прогрев модели не получился: {exc}")
 
     def wait_local_model(self, limit=150):
         deadline = time.monotonic() + limit
@@ -256,6 +277,7 @@ class JennaApp(Motion, Menu, Replies):
             error = ""
             try:
                 self.speaker.silero.prepare(name)
+                self.speaker.warm()
             except ImportError:
                 error = "Не установлены библиотеки. В командной строке выполни:\n\n" + SILERO_INSTALL
             except Exception as exc:
@@ -296,7 +318,9 @@ class JennaApp(Motion, Menu, Replies):
         self.recognizing = active
 
     def load_current_voice(self):
-        if self.speaker.voice.startswith("silero:"):
+        if self.speaker.voice.startswith("vosk:"):
+            self.speaker.vosk.load(self.speaker.warm)
+        elif self.speaker.voice.startswith("silero:"):
             self.load_voice(self.speaker.voice)
 
     def heard(self, text):

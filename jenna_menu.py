@@ -208,6 +208,8 @@ class Menu:
     def set_chat_only(self, value):
         """Только переписка: не говорит и не слушает микрофон."""
         self.config["chat_only"] = self.speaker.muted = bool(value)
+        if not value:
+            self.load_current_voice()
         save_json(CONFIG_PATH, self.config)
         if value:
             self.speaker.stop()

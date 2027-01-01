@@ -15,7 +15,7 @@ import wave
 from pathlib import Path
 import urllib.request
 
-from jenna_config import NO_WINDOW, ROOT, voice_log
+from jenna_config import NO_WINDOW, ROOT, timing_log, voice_log
 
 
 # системный голос Windows: работает без интернета
@@ -221,7 +221,7 @@ class VoskVoice:
                 return path
         return None
 
-    def load(self):
+    def load(self, then=lambda: None):
         """Грузит модель в фоне: пока не загрузилась, говорит прежний голос."""
         if self.synth is not None or self.loading:
             return
@@ -231,6 +231,7 @@ class VoskVoice:
             try:
                 from vosk_tts import Model, Synth
                 self.synth = Synth(Model(model_path=self.folder()))
+                then()
             except Exception as exc:
                 voice_log(f"голос Vosk не загрузился: {exc}")
             self.loading = False
@@ -250,11 +251,29 @@ class Speaker:
         self.generation = 0
         self.process = None
         self.silero = Silero()
+        self.warmed = set()                 # голоса, которые уже прогреты
         self.vosk = VoskVoice()
-        if voice.startswith("vosk:"):
-            self.vosk.load()
         self.muted = False                  # режим «только чат»
         self.sound = None                   # что звучит сейчас: (начало, громкости) или (начало, None)
+
+    def warm(self):
+        """Пробный синтез без звука: первый настоящий ответ не тратит на это время."""
+        if not self.voice.startswith(("silero:", "vosk:")) or self.voice in self.warmed:
+            return
+        _, name, speaker = self.voice.split(":")
+        engine = self.engine(self.voice)
+        if not engine.ready(name):
+            return
+        path = Path(tempfile.gettempdir()) / f"jenna_warm_{os.getpid()}.wav"
+        try:
+            started = time.monotonic()
+            engine.synthesize(name, speaker, self.pitch, "проверка голоса.", path)
+            self.warmed.add(self.voice)
+            timing_log(f"прогрев голоса: {time.monotonic() - started:.1f} с")
+        except Exception as exc:
+            voice_log(f"прогрев голоса не получился: {exc!r}")
+        finally:
+            path.unlink(missing_ok=True)
 
     def level(self, now=None):
         """Насколько открыт рот: 0..1 по громкости; None — звук есть, но громкость неизвестна."""

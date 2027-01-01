@@ -19,7 +19,7 @@ import jenna_intents
 import jenna_system
 from jenna_render import POSES
 from jenna_model import http_json, server_models, ACTIONS_PROMPT, TOOLS, clean_history, pick_model, stream_chat, strip_thinking, wants_actions, written_call
-from jenna_config import voice_log, CONFIG_PATH, DEFAULT_CONFIG, LOCAL_URL, ROOT, SECRETS_PATH, read_json, save_json
+from jenna_config import timing_log, voice_log, CONFIG_PATH, DEFAULT_CONFIG, LOCAL_URL, ROOT, SECRETS_PATH, read_json, save_json
 from jenna_chat import ChatWindow
 from jenna_actions import QUICK_DONE, fast_command, file_command, known_folder, open_in_system, run_action
 from jenna_ui import later, messagebox, work_area
@@ -343,6 +343,18 @@ class Replies:
         except Exception:
             raise RuntimeError("Сервер ответил, но формат ответа не похож на OpenAI Chat Completions.")
 
+    def system_prompt(self, tools):
+        system = self.persona
+        if self.config.get("user_name"):
+            system += (f"\nСобеседника зовут {self.config['user_name']}. Иногда, но не в каждом ответе, "
+                       "обращайся по имени.")
+        if tools:
+            system += ACTIONS_PROMPT
+            recent = self.recent_actions
+            if recent:
+                system += "\nНедавние действия: " + " | ".join(recent)
+        return system
+
     def ask_model(self, history, on_sentence=None):
         mode = self.config.get("mode", "openai")
         base = self.config.get("api_base", DEFAULT_CONFIG["api_base"]).rstrip("/")
@@ -392,16 +404,7 @@ class Replies:
             if result is not None:
                 return self.fast_reply(result)
         tools = TOOLS if self.config.get("actions", True) and wants_actions(history) else None
-        system = self.persona
-        if self.config.get("user_name"):
-            system += (f"\nСобеседника зовут {self.config['user_name']}. Иногда, но не в каждом ответе, "
-                       "обращайся по имени.")
-        if tools:
-            system += ACTIONS_PROMPT
-            recent = self.recent_actions
-            if recent:
-                system += "\nНедавние действия: " + " | ".join(recent)
-        messages = [{"role": "system", "content": system}] + history
+        messages = [{"role": "system", "content": self.system_prompt(tools)}] + history
 
         if not model:
             try:
@@ -411,7 +414,7 @@ class Replies:
             if mode == "ollama" and not model:
                 raise RuntimeError("Ollama доступен, но список моделей пуст. Укажи имя модели в настройках.")
 
-        message = {}
+        message, started = {}, time.monotonic()
         for step in range(5):                    # несколько шагов: создать папку, потом файл
             try:
                 if mode == "cloud":
@@ -455,6 +458,7 @@ class Replies:
                 message = {"content": message.get("content") or "Готово!"}   # без второго запроса к модели
                 break
 
+        timing_log(f"ответ модели: {time.monotonic() - started:.1f} с")
         answer = strip_thinking(message.get("content") or "")
         if not answer and self.action_log:
             answer = "Смотри, что получилось, выше."

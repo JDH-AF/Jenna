@@ -102,7 +102,15 @@ class Listener:
     def prepare_whisper(self):
         try:
             started = time.monotonic()
-            self.whisper = load_whisper(self.size)
+            model = load_whisper(self.size)
+            try:                                # распознаём тишину, чтобы первая фраза не ждала
+                import numpy
+                segments, _ = model.transcribe(numpy.zeros(16000, numpy.float32), language="ru",
+                                               beam_size=3, vad_filter=False)
+                list(segments)
+            except Exception as exc:
+                voice_log(f"прогрев whisper не получился: {exc!r}")
+            self.whisper = model
             voice_log(f"whisper готов за {time.monotonic() - started:.0f} с")
         except ImportError:
             voice_log("whisper не установлен: py -m pip install faster-whisper")
