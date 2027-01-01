@@ -136,7 +136,7 @@ class Motion:
         self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
         busy = busy or self.ball.playing or self.ball.sad
         self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none",
-                                              self.config.get("animations", True))
+                                              self.config.get("animations", True) or bool(self.demo_label))
         if swap:
             worn = self.current_look().get("glasses")
             self.set_look({"glasses": "none" if worn == "on" else "on"}, animate=False)
@@ -409,9 +409,9 @@ class Motion:
         # полупрозрачная подпись у головы
         thinking = self.replying and not self.talking
         loading = f"качаю {self.download['done']}%" if self.download is not None else ""
-        self.show_label(jenna_ball.LINE if now < self.ball.cry_until else
+        self.show_label(self.demo_label or (jenna_ball.LINE if now < self.ball.cry_until else
                         "время вышло!" if now < self.alarm_until else
-                        "слушаю…" if listening else "думаю…" if thinking else loading)
+                        "слушаю…" if listening else "думаю…" if thinking else loading))
         # прыжок окна: два коротких подскока
         if self.hop_base is not None:
             t = (now - self.hop_start) / 0.7
