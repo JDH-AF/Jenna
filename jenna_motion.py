@@ -8,6 +8,7 @@ import time
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor, QGuiApplication, QPainter, QPixmap
 
+import jenna_ball
 import jenna_looks
 from jenna_render import POSES, REST
 from jenna_listen import FOLLOW_SECONDS
@@ -53,18 +54,14 @@ class Motion:
         return max(lo, min(hi, v))
 
     def update_mirror(self):
-        """В режиме «авто» она наклоняет голову к середине экрана."""
-        mode = self.config.get("mirror", "auto")
-        if mode != "auto":
-            mirrored = mode == "on"
-        elif self.dragging or self.falling or self.pulled:
+        """Наклоняет голову к середине экрана."""
+        if self.dragging or self.falling or self.pulled:
             return                            # пока несут, не переворачивается
-        else:
-            x, y = self.position()
-            left, _, right, _ = work_area(self.window, x, y, *self.canvas_size)
-            share = (x + self.canvas_size[0] / 2 - left) / max(1, right - left)
-            # у самой середины остаётся как была, чтобы не мигала
-            mirrored = True if share < 0.45 else False if share > 0.55 else self.mirrored
+        x, y = self.position()
+        left, _, right, _ = work_area(self.window, x, y, *self.canvas_size)
+        share = (x + self.canvas_size[0] / 2 - left) / max(1, right - left)
+        # у самой середины остаётся как была, чтобы не мигала
+        mirrored = True if share < 0.45 else False if share > 0.55 else self.mirrored
         if mirrored != self.mirrored:
             self.mirrored, self.last_paint = mirrored, 0.0
 
@@ -79,7 +76,10 @@ class Motion:
         nx, ny = (v * self.scale for v in self.character.neck)
         goal = (self.clamp((cursor.x() - x - nx) / 150.0, -1.0, 1.0),
                 self.clamp((cursor.y() - y - ny + 40 * self.scale) / 150.0, -1.0, 1.0))
-        if self.gaze_override:                  # думает или поглядывает в сторону
+        watch = self.ball.gaze()
+        if watch:                               # следит за мячиком
+            goal = (-watch[0] if self.mirrored else watch[0], watch[1])
+        elif self.gaze_override:                # думает или поглядывает в сторону
             goal = ((self.gaze_override[0] - 3) / 3.0, (self.gaze_override[1] - 2) / 2.0)
         k = 1.0 - math.exp(-dt / 0.05)
         for i in (0, 1):
@@ -125,6 +125,7 @@ class Motion:
         self.update_gaze(dt)
         self.update_pull(dt)
         self.update_mirror()
+        self.ball.tick(now, dt)
         self.reactions.tick(now, dt)
 
         if not self.window.isVisible():
@@ -133,6 +134,7 @@ class Motion:
                     or self.falling or self.pulled or self.change or now < self.arm_until)
         music = self.config.get("dance", True) and not self.speaking and felt is None
         self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
+        busy = busy or self.ball.playing or self.ball.sad
         self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none",
                                               self.config.get("animations", True))
         if swap:
@@ -142,7 +144,7 @@ class Motion:
         changing = self.change is not None
         if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
             self.change = None                  # последний кадр смены ещё нарисуется
-        moving = changing or self.reactions.blush != self.painted_blush or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
+        moving = changing or self.ball.active or self.reactions.blush != self.painted_blush or felt is not None or gesturing or self.dragging or self.falling or self.blinking or self.talking or \
             max(map(abs, self.spring + self.chest_pos + self.skirt_pos)) > 0.02
         if not moving and now - self.last_paint < self.paint_every - 0.004:
             return
@@ -153,6 +155,9 @@ class Motion:
         pose = self.make_pose(now)
         lids = self.act.get("lids", 1.0)
         pose.update({k: self.act.get(k, 0.0) for k in ("tilt", "drop", "sway", "bob", "zzz")})
+        if self.ball.sad:                       # повесила нос
+            pose.update(tilt=7.0, drop=5.0)
+            lids = 0.55
         pose.update(spring=tuple(self.spring), chest=chest, skirt=tuple(self.skirt_pos),
                     eye_l=self.eye_open[0] * lids, eye_r=self.eye_open[1] * lids,
                     gaze=tuple(self.gaze), blush=self.reactions.blush, mouth=max(mouth, self.act.get("mouth", 0.0)),
@@ -171,6 +176,8 @@ class Motion:
     def update_arms(self, now, dt):
         """Плавно ведёт руки к нужной позе. True, пока они движутся."""
         busy = self.replying or self.speaking
+        if self.ball.active:
+            self.next_fidget = max(self.next_fidget, now + 20.0)
         if now >= self.next_fidget:             # от скуки иногда меняет позу сама
             self.next_fidget = now + random.uniform(45, 110)
             if self.config.get("animations", True) and not busy and not self.animator.name and now >= self.arm_until:
@@ -181,12 +188,14 @@ class Motion:
         if self.dragging or self.falling or self.pulled:
             name = None
         goal = POSES.get(name, {}) if name else self.act.get("arms", {})
+        if name is None and self.ball.playing:
+            goal = self.ball.arms()
         moving = name == "wave"
         for side, current in self.arms.items():
             shoulder, elbow, layer = goal.get(side, REST)
             if name == "wave" and side == "r":
                 elbow += 18.0 * math.sin(now * 9.0)
-            k = 1.0 - math.exp(-dt / (0.05 if name == "wave" else 0.14))
+            k = 1.0 - math.exp(-dt / (0.05 if name == "wave" or self.ball.playing else 0.14))
             current[0] += (shoulder - current[0]) * k
             current[1] += (elbow - current[1]) * k
             if layer:
@@ -239,6 +248,8 @@ class Motion:
         self.last_tick = time.monotonic()
         self.dragging = True
         self.falling = False                 # поймали на лету
+        if zone is not None:
+            self.reactions.react("limb", self.last_tick, gap=20.0)
 
     def update_pull(self, dt):
         """Рука или нога, за которую держат, тянется за мышью."""
@@ -338,6 +349,8 @@ class Motion:
             y = floor
             if speed > 500:
                 self.feel()
+            if speed > 900:                  # шлёпнулась как следует: возмущается
+                self.reactions.react("fall", time.monotonic(), gap=12.0)
             if speed > 600:                  # с высоты чуть подпрыгивает
                 self.fall_speed = -speed * 0.22
             else:
@@ -396,7 +409,8 @@ class Motion:
         # полупрозрачная подпись у головы
         thinking = self.replying and not self.talking
         loading = f"качаю {self.download['done']}%" if self.download is not None else ""
-        self.show_label("время вышло!" if now < self.alarm_until else
+        self.show_label(jenna_ball.LINE if now < self.ball.cry_until else
+                        "время вышло!" if now < self.alarm_until else
                         "слушаю…" if listening else "думаю…" if thinking else loading)
         # прыжок окна: два коротких подскока
         if self.hop_base is not None:

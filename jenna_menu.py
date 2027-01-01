@@ -63,25 +63,11 @@ class Menu:
             self.cloud_action.setChecked(True)
         if self.character.wardrobe:
             self.build_wardrobe(self.menu.addMenu("Гардероб"))
-        self.build_mirror(self.menu.addMenu("Поворот"))
         self.menu.addSeparator()
         self.menu.addAction("Настройки…", lambda: self.open_settings("settings"))
         self.menu.addSeparator()
         self.menu.addAction("Закрыть Дженну", self.quit)
         style_menu(self.menu)
-
-    def build_mirror(self, menu):
-        group = QActionGroup(menu)
-        current = self.config.get("mirror", "auto")
-        for mode, title in (("auto", "Сама, по стороне экрана"), ("off", "Обычный"), ("on", "Зеркальный")):
-            action = menu.addAction("", lambda m=mode: self.set_mirror(m))
-            self.mark(action, title)
-            group.addAction(action)
-            action.setChecked(mode == current)
-
-    def set_mirror(self, mode):
-        self.config["mirror"] = mode
-        save_json(CONFIG_PATH, self.config)
 
     def first_start(self):
         fresh = not self.config.get("onboarded")
@@ -185,6 +171,10 @@ class Menu:
                 self.mark(action, item["title"])
                 group.addAction(action)
                 self.item_actions[slot, key] = action
+        menu.addSeparator()
+        self.ball_action = menu.addAction("", self.toggle_ball)
+        self.mark(self.ball_action, "Мячик")
+        menu.aboutToShow.connect(lambda: self.ball_action.setChecked(self.ball.state == "play"))
         look = self.config.get("look") or (
             {"top": "work"} if self.config.get("outfit") == "work" else {})
         if look and not self.config.get("skirt_by_default"):   # один раз: юбка в складку вместо «без юбки»
@@ -192,6 +182,14 @@ class Menu:
         self.config["skirt_by_default"] = True
         self.set_look(look, animate=False)
         save_json(CONFIG_PATH, self.config)
+
+    def toggle_ball(self):
+        if self.ball.state == "play":
+            self.ball.take()
+        else:
+            self.gesture(None, 0)
+            self.animator.stop(time.monotonic())
+            self.ball.give(time.monotonic())
 
     def set_dance(self, value):
         self.config["dance"] = bool(value)

@@ -320,6 +320,17 @@ class Character:
         # насколько плечо прижимает грудь с каждой стороны: 0..1
         press = tuple(max(0.0, min(1.0, (inward(name) - 25.0) / 40.0)) for name in "lr")
         front_arms = []                       # плечи поперёк тела: рисуются поверх груди
+        def outward(side_name):
+            """На сколько градусов рука отведена от тела."""
+            return max(0.0, -inward(side_name))
+
+        # насколько отведена рука: 0..1, у каждой стороны своё. На коже под майкой
+        # «плечи» видны и когда рука идёт к телу, на футболке только когда от тела
+        amount = lambda degrees: max(0.0, min(1.0, (degrees - 8.0) / 22.0))
+        lifted = {name: amount(outward(name)) for name in "lr"}
+        bare = lifted
+        if not any(l.name == "collar" and l.shown for l in self.layers):
+            bare = {name: amount(abs(inward(name))) for name in "lr"}
 
         skirt = any(l.kind == "skirt" and l.shown for l in self.layers)
         panties = None                        # с открытым животом бельё рисуется поверх него
@@ -372,20 +383,22 @@ class Character:
                 self.turn(p, layer.pivot, angle)
                 layer.draw(p)
             elif kind == "shoulder":
+                if layer.name in ("collar", "neck_base"):
+                    self.trim_shoulders(p, bare)
                 p.translate(0, head_dy * 0.7)        # дышит вместе с руками
+                side_name = getattr(layer, "side", None)
+                if side_name:                        # плечо поворачивается вместе с рукавом
+                    upper = next(l for l in self.layers if l.kind == "arm" and l.side == side_name)
+                    angle = arm_turn(side_name)[0]
+                    if 0.0 < inward(side_name) <= 35:
+                        angle = 0.0                  # чуть к телу: всё и так прикрыто
+                    self.turn(p, upper.pivot, max(-60.0, min(60.0, angle)))
                 layer.draw(p)
             elif kind == "arm":
                 p.translate(0, head_dy * 0.7)
                 angle = arm_turn(layer.side)[0]
-                side = 1 if layer.side == "l" else -1
-                if inward(layer.side) > 35:  # здесь только верх рукава, само плечо ляжет поверх груди
+                if inward(layer.side) > 35:  # рука поперёк тела: плечо ляжет поверх груди
                     front_arms.append(layer)
-                    seam = QPainterPath()
-                    seam.addEllipse(QPointF(layer.pivot[0] - side * 14, layer.pivot[1] + 14), 24, 24)
-                    p.save()
-                    p.setClipPath(seam, Qt.IntersectClip)
-                    layer.draw(p)
-                    p.restore()
                 else:
                     self.turn(p, layer.pivot, angle)
                     layer.draw(p)
@@ -398,6 +411,7 @@ class Character:
                 else:
                     forearm(layer)
             elif kind == "torso":
+                self.trim_shoulders(p, lifted)
                 pivot = QPointF(*layer.pivot)
                 p.translate(pivot)
                 p.scale(1.0 + 0.004 * breath, 1.0 + 0.006 * breath)
@@ -446,6 +460,27 @@ class Character:
                 p.setFont(font)
                 p.setPen(QColor(90, 110, 190, int(255 * (1.0 - rise))))
                 p.drawText(QPointF(235 + 35 * rise, 55 - 45 * rise), "z")
+
+    def trim_shoulders(self, p, lifted):
+        """Когда рука отведена, у туловища и ворота срезаются нарисованные на них «плечи» (и у кожи под майкой):
+        иначе видно сразу две пары, неподвижную и ту, что едет с рукавом."""
+        keep = QPainterPath()
+        keep.addRect(QRectF(0, 0, *self.size))
+        for layer in self.layers:
+            if layer.kind != "arm" or lifted[layer.side] <= 0.0:
+                continue
+            side = 1 if layer.side == "l" else -1         # наружу: влево у левой, вправо у правой
+            x, y = layer.pivot
+            out = side * 16.0 * (1.0 - lifted[layer.side])  # срез выезжает снаружи плавно
+            corner = QPainterPath()
+            corner.moveTo(x + side * 8 - out, y - 24)
+            corner.quadTo(x - side * 7 - out, y - 13, x - side * 8 - out, y + 16)
+            corner.lineTo(x - side * 60, y + 16)
+            corner.lineTo(x - side * 60, y - 40)
+            corner.lineTo(x + side * 8 - out, y - 40)
+            corner.closeSubpath()
+            keep = keep.subtracted(corner)
+        p.setClipPath(keep, Qt.IntersectClip)
 
     @staticmethod
     def turn(p, pivot, degrees):

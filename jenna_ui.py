@@ -112,6 +112,7 @@ class Avatar(QWidget):
             self.app.character.paint(p, self.app.pose)
         else:
             jenna_looks.paint_change(p, self.app.character, self.app.pose, *self.app.change_state())
+        self.app.ball.paint(p, self.app.mirrored)
         text = self.app.label_text
         if text:                                 # полупрозрачная подпись у головы
             font = QFont("Segoe UI", 13)

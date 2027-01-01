@@ -35,6 +35,7 @@ from PySide6.QtCore import QLockFile, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 import jenna_anim
+import jenna_ball
 import jenna_fast
 import jenna_looks
 import jenna_reactions
@@ -118,6 +119,7 @@ class JennaApp(Motion, Menu, Replies):
         self.last_paint = 0.0
         self.painted_blush = 0.0
         self.mirrored = False
+        self.ball = jenna_ball.Ball(self)
         self.blink_started = 0.0
         self.talk_started = 0.0
         self.started_at = time.monotonic()
