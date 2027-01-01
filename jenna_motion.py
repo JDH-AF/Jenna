@@ -190,6 +190,8 @@ class Motion:
         goal = POSES.get(name, {}) if name else self.act.get("arms", {})
         if name is None and self.ball.playing:
             goal = self.ball.arms()
+        else:
+            goal = self.character.fit_arms(name or self.animator.name, goal)
         moving = name == "wave"
         for side, current in self.arms.items():
             shoulder, elbow, layer = goal.get(side, REST)

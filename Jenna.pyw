@@ -150,7 +150,7 @@ class JennaApp(Motion, Menu, Replies):
         atexit.register(self.stop_local_model)
 
         self.character = Character(CHARACTER_DIR)
-        self.scale = SIZES.get(self.config.get("size"), SIZES["standard"])[1]
+        self.scale = SIZES.get(self.config.get("size"), SIZES["standard"])[1] #type: ignore
         self.canvas_size = tuple(round(v * self.scale) for v in self.character.size)    # на экране
         width, height = self.canvas_size
         self.feet = round(self.character.feet * self.scale)
@@ -169,7 +169,7 @@ class JennaApp(Motion, Menu, Replies):
         self.build_menu()
         later(800, self.first_start)
         self.timer = QTimer()
-        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.setTimerType(Qt.PreciseTimer)#type: ignore
         self.timer.timeout.connect(self.animate)
         self.timer.start(15)
 
@@ -328,10 +328,10 @@ class JennaApp(Motion, Menu, Replies):
             self.listener.stopped.set()
         self.speaker.stop()
         self.stop_local_model()
-        QApplication.instance().quit()
+        QApplication.instance().quit()#type: ignore
 
     def run(self):
-        QApplication.instance().exec()
+        QApplication.instance().exec()#type: ignore
 
 
 if __name__ == "__main__":

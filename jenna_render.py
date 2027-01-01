@@ -127,6 +127,7 @@ class Character:
         self.neck = data.get("neck", [self.size[0] / 2, self.size[1] * 0.2])
         self.folder = folder
         self.detail, self.look, self.flags = 1.0, {}, set()
+        self.arm_fix = {}                    # свои углы рук для надетой вещи
         self.wardrobe, self.looks = data.get("wardrobe", {}), data.get("looks", {})
         for section in self.wardrobe.values():       # вещи без картинок в меню не показываются
             section["items"] = {key: item for key, item in section["items"].items()
@@ -159,11 +160,12 @@ class Character:
             self.reload()
 
     def reload(self):
-        swap, self.flags = {}, set()
+        swap, self.flags, self.arm_fix = {}, set(), {}
         for slot, key in self.look.items():
             item = self.wardrobe.get(slot, {}).get("items", {}).get(key, {})
             swap.update(item.get("layers", {}))
             self.flags.update(item.get("flags", ()))
+            self.arm_fix.update(item.get("arms", {}))
         skirt = swap.get("skirt")            # под юбку верх заправляется
         depth = {}
         for index, layer in enumerate(self.order):
@@ -177,6 +179,17 @@ class Character:
         self.layers = sorted(self.order, key=depth.get)
         self.eyes = self.prepare_eyes()
         self.shade = self.prepare_shade()
+
+    def fit_arms(self, name, goal):
+        """Поправки к позе или действию под надетую вещь: {сторона: [плечо, локоть]}, прибавляются к углам."""
+        fix = self.arm_fix.get(name)
+        if not fix:
+            return goal
+        out = dict(goal)
+        for side, (shoulder, elbow) in fix.items():
+            if side in out:
+                out[side] = (out[side][0] + shoulder, out[side][1] + elbow, out[side][2])
+        return out
 
     def prepare_shade(self):
         """Тени на туловище: от груди вниз и от пояса юбки вверх. Собираются при переодевании."""
