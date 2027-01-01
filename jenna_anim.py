@@ -42,6 +42,7 @@ class Animator:
         self.next_at = now + random.uniform(20, 45)
         self.glasses_at = now + random.uniform(180, 420)
         self.loud, self.quiet, self.music = 0.0, 0.0, False
+        self.muted = False                  # просили не танцевать под эту музыку
 
     def play(self, name, now):
         self.name, self.start = name, now
@@ -52,6 +53,12 @@ class Animator:
         self.name = None
         self.next_at = now + random.uniform(25, 70)
 
+    def stop_dance(self, now):
+        """Прекращает танец и не начинает заново, пока музыка не закончится."""
+        self.muted, self.music = True, False
+        if self.name == "dance":
+            self.stop(now)
+
     def hear(self, level, dt):
         """Музыка: звук идёт дольше 4 секунд. Конец: тишина дольше 3 секунд."""
         if level > 0.01:
@@ -60,10 +67,10 @@ class Animator:
             self.quiet += dt
             if self.quiet > 1.0:
                 self.loud = 0.0
-        if self.loud > 4.0:
+        if self.quiet > 3.0:
+            self.music = self.muted = False
+        elif self.loud > 4.0 and not self.muted:
             self.music = True
-        elif self.quiet > 3.0:
-            self.music = False
 
     def frame(self, now, busy, skirt, idle=True):
         """idle: можно ли начинать действия от скуки. Возвращает (кадр, пора_ли_сменить_очки). Кадр: arms, lids, mouth, tilt, drop, sway, bob, zzz."""

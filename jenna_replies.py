@@ -37,6 +37,15 @@ class Replies:
             self.gesture(key, 3.0 if key in ("wave", "shrug") else 15.0)
             return {"cross": "Вот так.", "hips": "Ну?", "wave": "Приветик!",
                     "think": "Хм…", "shrug": "Кто знает."}[key]
+        if key == "dance":
+            self.gesture(None, 0)
+            self.dance_until = time.monotonic() + 30    # начнёт, как только договорит
+            self.voice_turn = False                     # не ждёт продолжения, иначе не затанцует
+            return "Смотри!"
+        if key == "nodance":
+            self.dance_until = 0.0
+            self.animator.stop_dance(time.monotonic())
+            return "Ладно, отдыхаю."
         if key in ("jump", "wink"):
             self.wink_until = time.monotonic() + 0.8
             if key == "jump" and not (self.dragging or self.falling) and self.hop_base is None:

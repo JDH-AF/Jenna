@@ -136,6 +136,7 @@ class JennaApp(Motion, Menu, Replies):
         self.next_fidget = time.monotonic() + random.uniform(30, 70)
         self.animator = jenna_anim.Animator(time.monotonic())
         self.blend, self.blinks_left = jenna_anim.Blend(), 0
+        self.dance_until = 0.0
         self.sound_meter = jenna_anim.SoundMeter()
         self.act = {}                     # кадр текущей анимации
         self.download = None              # идущая загрузка модели

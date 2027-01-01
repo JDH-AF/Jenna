@@ -139,6 +139,9 @@ class Motion:
         music = self.config.get("dance", True) and not self.speaking and felt is None
         self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
         busy = busy or self.ball.playing or self.ball.sad
+        if now < self.dance_until and not busy:     # просили потанцевать
+            self.dance_until = 0.0
+            self.animator.play("dance", now)
         self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none",
                                               self.config.get("animations", True))
         if swap:
