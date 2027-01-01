@@ -8,6 +8,7 @@ import time
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor, QGuiApplication, QPainter, QPixmap
 
+import jenna_anim
 import jenna_ball
 import jenna_looks
 from jenna_render import POSES, REST
@@ -104,7 +105,10 @@ class Motion:
             lids = abs(phase * 2 - 1)
             if phase >= 1:
                 self.blinking, lids = False, 1.0
-                self.next_blink_at = now + random.uniform(*self.blink_range)
+                if self.blinks_left > 0:
+                    self.blinks_left, self.next_blink_at = self.blinks_left - 1, now + 0.12
+                else:
+                    self.next_blink_at = now + random.uniform(*self.blink_range)
         goals = [0.0, 0.0] if squint else [lids, 0.0 if wink else lids]
         for i in (0, 1):
             # моргание идёт по своей кривой, жмурки и подмигивание — плавно
@@ -136,11 +140,21 @@ class Motion:
         self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
         busy = busy or self.ball.playing or self.ball.sad
         self.act, swap = self.animator.frame(now, busy, self.current_look().get("skirt", "none") != "none",
-                                              self.config.get("animations", True) or bool(self.demo_label))
+                                              self.config.get("animations", True))
         if swap:
             worn = self.current_look().get("glasses")
             self.set_look({"glasses": "none" if worn == "on" else "on"}, animate=False)
         gesturing = self.update_arms(now, dt) or bool(self.act)
+        # голова, корпус и веки: при смене действия перетекают, а не прыгают
+        target = {key: self.act.get(key, rest) for key, rest in jenna_anim.CALM.items()}
+        if self.ball.sad:                       # повесила нос
+            target.update(tilt=7.0, drop=5.0, lids=0.55)
+        source = "sad" if self.ball.sad else self.animator.name if self.act else None
+        woke = self.blend.source == "doze" and source != "doze"
+        body = self.blend.step(source, target, now)
+        if woke:                                # проснулась: пару раз моргает
+            self.next_blink_at, self.blinks_left = now + jenna_anim.WAKE_SECONDS * 0.7, 1
+        gesturing = gesturing or self.blend.active
         changing = self.change is not None
         if changing and now - self.change[1] >= jenna_looks.CHANGE_SECONDS:
             self.change = None                  # последний кадр смены ещё нарисуется
@@ -153,14 +167,12 @@ class Motion:
         if max(map(abs, self.chest_pos)) < 0.08 and max(map(abs, self.chest_speed)) < 0.8:
             chest = (0.0, 0.0)                  # в покое грудь неподвижна
         pose = self.make_pose(now)
-        lids = self.act.get("lids", 1.0)
-        pose.update({k: self.act.get(k, 0.0) for k in ("tilt", "drop", "sway", "bob", "zzz")})
-        if self.ball.sad:                       # повесила нос
-            pose.update(tilt=7.0, drop=5.0)
-            lids = 0.55
+        lids = body["lids"]
+        pose.update({k: body[k] for k in ("tilt", "drop", "sway", "bob")})
+        pose["zzz"] = self.act.get("zzz", 0.0)
         pose.update(spring=tuple(self.spring), chest=chest, skirt=tuple(self.skirt_pos),
                     eye_l=self.eye_open[0] * lids, eye_r=self.eye_open[1] * lids,
-                    gaze=tuple(self.gaze), blush=self.reactions.blush, mouth=max(mouth, self.act.get("mouth", 0.0)),
+                    gaze=tuple(self.gaze), blush=self.reactions.blush, mouth=max(mouth, body["mouth"]),
                     arms={side: tuple(value) for side, value in self.arms.items()},
                     right_eye=(float(self.config.get("right_eye_dx", -2)),
                                float(self.config.get("right_eye_drop", 2))))
@@ -197,7 +209,8 @@ class Motion:
             shoulder, elbow, layer = goal.get(side, REST)
             if name == "wave" and side == "r":
                 elbow += 18.0 * math.sin(now * 9.0)
-            k = 1.0 - math.exp(-dt / (0.05 if name == "wave" or self.ball.playing else 0.14))
+            slow = 0.28 if self.blend.active else 0.14     # из прерванного действия руки идут мягче
+            k = 1.0 - math.exp(-dt / (0.05 if name == "wave" or self.ball.playing else slow))
             current[0] += (shoulder - current[0]) * k
             current[1] += (elbow - current[1]) * k
             if layer:
@@ -411,7 +424,7 @@ class Motion:
         # полупрозрачная подпись у головы
         thinking = self.replying and not self.talking
         loading = f"качаю {self.download['done']}%" if self.download is not None else ""
-        self.show_label(self.demo_label or (jenna_ball.LINE if now < self.ball.cry_until else
+        self.show_label((jenna_ball.LINE if now < self.ball.cry_until else
                         "время вышло!" if now < self.alarm_until else
                         "слушаю…" if listening else "думаю…" if thinking else loading))
         # прыжок окна: два коротких подскока

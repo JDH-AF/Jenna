@@ -12,7 +12,6 @@ from PySide6.QtWidgets import QInputDialog, QLineEdit, QMenu
 import jenna_download
 import jenna_fast
 import jenna_brains
-import jenna_demo
 import jenna_settings
 from jenna_config import CONFIG_PATH, DEFAULT_CONFIG, MODEL_DIR, SECRETS_PATH, read_json, save_json
 from jenna_ui import later, SIZES, messagebox, work_area
@@ -64,7 +63,6 @@ class Menu:
             self.cloud_action.setChecked(True)
         if self.character.wardrobe:
             self.build_wardrobe(self.menu.addMenu("Гардероб"))
-        jenna_demo.build(self, self.menu.addMenu("Анимации (временно)"))
         self.menu.addSeparator()
         self.menu.addAction("Настройки…", lambda: self.open_settings("settings"))
         self.menu.addSeparator()

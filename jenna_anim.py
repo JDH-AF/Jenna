@@ -12,6 +12,29 @@ def smooth(x):
     x = max(0.0, min(1.0, x))
     return x * x * (3 - 2 * x)
 
+# спокойное положение головы, корпуса, век и рта
+CALM = {"tilt": 0.0, "drop": 0.0, "sway": 0.0, "bob": 0.0, "lids": 1.0, "mouth": 0.0}
+BLEND_SECONDS, WAKE_SECONDS = 0.6, 1.2
+
+
+class Blend:
+    """Переход между действиями: от того, что было на экране, к тому, что нужно сейчас."""
+
+    def __init__(self):
+        self.source, self.start, self.length, self.active = None, 0.0, 0.0, False
+        self.before, self.shown = dict(CALM), dict(CALM)
+
+    def step(self, source, target, now):
+        if source != self.source:
+            self.length = WAKE_SECONDS if self.source == "doze" else BLEND_SECONDS
+            self.source, self.start, self.before, self.active = source, now, dict(self.shown), True
+        if self.active:
+            part = smooth((now - self.start) / self.length)
+            self.active = part < 1.0
+            target = {k: self.before[k] + (v - self.before[k]) * part for k, v in target.items()}
+        self.shown = dict(target)
+        return target
+
 
 class Animator:
     def __init__(self, now):
