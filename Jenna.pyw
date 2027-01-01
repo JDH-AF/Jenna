@@ -47,7 +47,7 @@ from jenna_ui import Avatar, SIZES, later, make_application, messagebox, work_ar
 from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json
 from jenna_chat import ChatWindow
 from jenna_voice import LIP_STEP, SILERO_DIR, SILERO_INSTALL, Speaker, loudness
-from jenna_listen import Listener, STOP_WORDS, WAKE_SECONDS, split_wake
+from jenna_listen import FOLLOW_SECONDS, Listener, STOP_WORDS, WAKE_SECONDS, split_wake
 from jenna_model import http_json
 from jenna_actions import known_folder
 
@@ -89,6 +89,7 @@ class JennaApp(Motion, Menu, Replies):
         self.pet_until = 0.0
         self.listen_until = self.attentive_until = self.wink_until = 0.0
         self.listen_limit, self.name_partial = 0.0, False
+        self.recognizing = False            # фраза договорена, идёт точный разбор
         self.voice_turn = self.was_busy = False
         self.hop_base, self.hop_start, self.hop_height = None, 0.0, 18
         self.gaze_override, self.glance, self.glance_until = None, (3, 2), 0.0
@@ -271,7 +272,25 @@ class JennaApp(Motion, Menu, Replies):
             lambda text: later(0, self.heard_partial, text),
             lambda: later(0, self.stop_talking),
             lambda text: split_wake(text)[0] or time.monotonic() < self.listen_until,
-            self.config.get("whisper_model", "small"))
+            self.config.get("whisper_model", "small"),
+            lambda active: later(0, self.set_recognizing, active))
+
+    def chime(self):
+        """Тихий сигнал «услышала имя». Микрофон не отключается, чтобы не обрезать команду."""
+        path = ROOT / "character" / "sounds" / "hear.wav"
+        if self.config.get("sounds", True) and path.exists():
+            self.voice_of_feelings.start(path)
+
+    def set_recognizing(self, active):
+        now = time.monotonic()
+        if active:
+            if now >= self.listen_until:        # имя не поймалось на лету
+                self.chime()
+            else:                               # окно не должно истечь, пока разбираем
+                self.listen_until = max(self.listen_until, now + 30)
+        elif self.recognizing:
+            self.listen_until = min(self.listen_until, now + WAKE_SECONDS)
+        self.recognizing = active
 
     def load_current_voice(self):
         if self.speaker.voice.startswith("silero:"):
@@ -286,6 +305,8 @@ class JennaApp(Motion, Menu, Replies):
         if by_partial and not called and len(text.split()) == 1 and now < self.listen_until:
             return                              # это было имя, расслышанное иначе: ждём дальше
         if called and not rest:                 # только имя: ждём команду
+            if now >= self.listen_until:
+                self.chime()
             self.listen_until = now + WAKE_SECONDS
             self.listen_limit = now + 45
             return
@@ -311,11 +332,12 @@ class JennaApp(Motion, Menu, Replies):
         if self.replying:
             return
         if now < self.listen_until:             # говорит команду: не обрываем на полуслове
-            self.listen_until = max(self.listen_until, min(now + 6, self.listen_limit))
+            self.listen_until = max(self.listen_until, min(now + FOLLOW_SECONDS, self.listen_limit))
         elif split_wake(text)[0]:               # услышала имя: сразу начинает ждать
             self.listen_until = now + WAKE_SECONDS
             self.listen_limit = now + 45
             self.name_partial = True
+            self.chime()
 
     def listen_failed(self, error):
         self.listener = None

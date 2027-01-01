@@ -138,7 +138,7 @@ class Motion:
                     or self.falling or self.pulled or self.change or now < self.arm_until)
         music = self.config.get("dance", True) and not self.speaking and felt is None
         self.animator.hear(self.sound_meter.level() if music else 0.0, dt)
-        busy = busy or self.ball.playing or self.ball.sad
+        busy = busy or self.ball.playing or self.ball.sad or self.recognizing
         if now < self.dance_until and not busy:     # просили потанцевать
             self.dance_until = 0.0
             self.animator.play("dance", now)
@@ -420,12 +420,12 @@ class Motion:
             self.listen_until = now + 0.7 + (20 if TO_DELETE["path"] else FOLLOW_SECONDS)
             self.listen_limit = now + 45
         self.was_busy = busy
-        listening = not busy and now < max(self.listen_until, self.attentive_until)
+        listening = not busy and not self.recognizing and now < max(self.listen_until, self.attentive_until)
         if 0 < self.listen_until <= now:
             voice_log("перестала ждать")
             self.listen_until = 0.0
         # полупрозрачная подпись у головы
-        thinking = self.replying and not self.talking
+        thinking = self.recognizing or (self.replying and not self.talking)
         loading = f"качаю {self.download['done']}%" if self.download is not None else ""
         self.show_label((jenna_ball.LINE if now < self.ball.cry_until else
                         "время вышло!" if now < self.alarm_until else

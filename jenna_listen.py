@@ -24,10 +24,10 @@ WAKE_WORDS = re.compile(r"д?ж[еэаи]й?н{1,2}[аыуеоя]?|дж[еэаи
 STOP_WORDS = {"стоп", "хватит", "замолчи", "тихо", "помолчи"}
 
 
-WAKE_SECONDS = 15                      # столько ждёт команду после имени
+WAKE_SECONDS = 7                       # столько ждёт команду после имени
 
 
-FOLLOW_SECONDS = 5                     # после ответа слушает ещё столько, без имени
+FOLLOW_SECONDS = 3                     # после ответа слушает ещё столько, без имени
 
 
 def wants_stop(text):
@@ -91,11 +91,12 @@ def best_text(rough, exact):
 
 class Listener:
     """Слушает микрофон и отдаёт распознанные фразы. Всё распознаётся на компьютере."""
-    def __init__(self, is_busy, on_text, on_error, on_ready=lambda: None, on_partial=lambda text: None, on_stop=lambda: None, needs_exact=lambda text: False, size="small"):
+    def __init__(self, is_busy, on_text, on_error, on_ready=lambda: None, on_partial=lambda text: None, on_stop=lambda: None, needs_exact=lambda text: False, size="small", on_thinking=lambda active: None):
         self.stopped = threading.Event()
         self.is_busy, self.on_text, self.on_error = is_busy, on_text, on_error
         self.on_ready, self.on_partial, self.on_stop = on_ready, on_partial, on_stop
         self.needs_exact, self.size, self.whisper = needs_exact, size, None
+        self.on_thinking = on_thinking
         threading.Thread(target=self.run, daemon=True).start()
 
     def prepare_whisper(self):
@@ -112,7 +113,9 @@ class Listener:
         """Переслушивает фразу через Whisper, если она обращена к Дженне."""
         if self.whisper is None or not self.needs_exact(rough):
             return rough
-        self.on_partial(rough)                  # окно ожидания не должно истечь, пока разбираем
+        called, rest = split_wake(rough)
+        if rest or not called:                  # есть команда, а не одно имя: пока разбираем, «думаю…»
+            self.on_thinking(True)
         try:
             started = time.monotonic()
             exact = whisper_text(self.whisper, audio)
@@ -134,6 +137,8 @@ class Listener:
                     self.on_text(text)
             except Exception as exc:
                 voice_log(f"не разобрала фразу: {exc!r}")
+            finally:
+                self.on_thinking(False)         # после on_text: очередь в потоке окна сохраняется
 
     def run(self):
         try:
