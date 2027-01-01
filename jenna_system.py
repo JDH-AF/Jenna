@@ -7,6 +7,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+import jenna_extra
 import jenna_fast
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -36,10 +37,20 @@ def command(text, modules):
                         ("previous", r"предыдущ(?:ий|ая|ую) (?:трек|песн[яюи])")):
         if re.fullmatch(pattern, s):
             return {"do": do}
+    said, s = s, jenna_extra.digits(s)
     number = re.search(r"\b(\d{1,3}) ?(?:%|процент\w*)?$", s)
     for kind, word in (("volume", r"(?:громкост\w+|звук\w*)"), ("brightness", r"(?:яркост\w+|свет\w*)")):
-        if number and re.fullmatch(rf"(?:(?:сделай|поставь|установи) )?{word}(?: экрана)?(?: на)? {number.group()}", s):
+        if number and re.fullmatch(rf"(?:(?:сделай|поставь|установи) )?{word}(?: экрана)?(?: (?:на|до))? {number.group()}", s):
             return {"do": kind, "value": min(int(number.group(1)), 100)}
+        if number:                            # «прибавь на двадцать», «убавь до тридцати»
+            change = re.fullmatch(rf"(прибавь|добавь|увеличь|подними|убавь|уменьши|опусти) {word}(?: экрана)? "
+                                  rf"(на|до) {number.group()}", s)
+            if change:
+                amount = min(int(number.group(1)), 100)
+                if change.group(2) == "до":
+                    return {"do": kind, "value": amount}
+                down = change.group(1) in ("убавь", "уменьши", "опусти")
+                return {"do": kind, "step": -amount if down else amount}
         more = re.fullmatch(rf"(?:прибавь|добавь|увеличь|подними) {word}(?: экрана)?|{word} (?:по)?(?:больше|выше)", s)
         less = re.fullmatch(rf"(?:убавь|уменьши|опусти) {word}(?: экрана)?|{word} (?:по)?(?:меньше|ниже)", s)
         if more or less:
@@ -48,6 +59,7 @@ def command(text, modules):
         return {"do": "volume", "step": 10}
     if re.fullmatch(r"(?:сделай )?(?:по)?тише", s):
         return {"do": "volume", "step": -10}
+    s = said
     m = re.fullmatch(r"(?:сделай )?(?:экран )?(?:по)?(ярче|темнее)", s)
     if m:
         return {"do": "brightness", "step": 10 if m.group(1) == "ярче" else -10}

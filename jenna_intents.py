@@ -158,6 +158,7 @@ def _news(said, core):
 
 
 def _sound(said, core):
+    core = jenna_extra.digits(" ".join(core)).split()
     have = set(core)
     if not have:
         return None
@@ -172,6 +173,8 @@ def _sound(said, core):
             vocabulary("ярче поярче посветлее светлее темнее потемнее")
         if not (have & (nouns | clear)) or not plain <= nouns | up | down | ADJUST | clear:
             continue
+        if numbers and "на" in have and have & (up | down):
+            return None                              # «убавь на 20» это шаг, а не уровень
         if len(numbers) == 1 and have & nouns:
             return f"{name} {numbers[0]}"
         if numbers:
