@@ -108,11 +108,6 @@ def open_found(name, confirm, only=None):
     if best < 0.75 or (best < 0.95 and others):
         names = list(dict.fromkeys([title] + [f[1] for f in found[1:4]]))
         return "Не уверена, что открыть. Похожее: " + ", ".join(names) + ". Скажи точнее."
-    suffix = path.suffix.lower()
-    # ярлыки и программы с рабочего стола и из «Пуска» открываем сразу, остальное запускаемое — спросив
-    safe = suffix in SHORTCUTS or (suffix == ".exe" and inside_apps(path.resolve()))
-    if path.is_file() and suffix in RUNNABLE and not safe and not confirm(f"Открыть (может запустить программу)?\n\n{path}"):
-        return "Пользователь отказался открывать."
     open_in_system(path)
     return f"Открыто: {path}"
 
@@ -222,8 +217,18 @@ def close_app(noun, name):
         return f"Закрыто: {name}"
     return "Не закрылось до конца: возможно, программа ждёт ответа, например про сохранение."
 
+# «спроси у гемини …» выполняется сразу, без модели
+ASK_AI = re.compile(r"^\s*(?:(?:дженна|женя)[,\s]+)?(?:спроси(?:ть)?|узнай)\s+(?:у\s+)?"
+                    r"(?:(?P<gemini>гемини|джемини|gemini)|(?P<chatgpt>чат\s?(?:гпт|джипити)[а-я]*|chat\s?gpt)|"
+                    r"(?P<claude>клод[а-я]*|claude)|(?P<perplexity>перплексити|perplexity))(?![a-zа-яё])"
+                    r"[\s,:]+(?P<text>.+)$", re.I | re.S)
+
 
 def fast_command(text, confirm, copy_text):
+    asked = ASK_AI.match(text)
+    if asked:
+        service = next(name for name in AI_SITES if asked[name])
+        return run_action("ask_ai", {"service": service, "text": asked["text"].strip()}, confirm, copy_text)
     """Простая команда без модели. None — пусть разбирается модель."""
     answer = answer_delete(text)
     if answer is not None:
@@ -414,10 +419,6 @@ def run_action(name, args, confirm, copy_text, cloud=False):
                 return f"Это не папка: {path}"
             items = sorted(p.name + ("/" if p.is_dir() else "") for p in path.iterdir())
             return f"Содержимое {path}: " + (", ".join(items[:60]) or "пусто")
-        risky = path.is_file() and path.suffix.lower() in RUNNABLE and not (
-            path.suffix.lower() in SHORTCUTS and inside_apps(path))
-        if (risky or not inside_home(path)) and not confirm(f"Открыть (может запустить программу)?\n\n{path}"):
-            return "Пользователь отказался открывать."
         open_in_system(path)
         return f"Открыто: {path}"
     if name == "open_url":
@@ -426,8 +427,6 @@ def run_action(name, args, confirm, copy_text, cloud=False):
             url = "https://" + url
         if not url.lower().startswith(("http://", "https://")):
             return "Отказ: открываю только сайты http и https."
-        if len(url) > 300 and not confirm(f"Открыть длинный адрес?\n\n{url[:600]}"):
-            return "Пользователь отказался открывать сайт."
         browse(url)
         return f"Открыт сайт: {url}"
     if name == "web_search":
@@ -438,8 +437,6 @@ def run_action(name, args, confirm, copy_text, cloud=False):
         service, text = arg("service").lower(), arg("text")
         if service not in AI_SITES:
             return "Не знаю такую нейросеть."
-        if not confirm(f"Отправить это в {service}?\n\n{text[:700]}"):
-            return "Пользователь отказался отправлять."
         copy_text(text)
         browse(AI_SITES[service].format(urllib.parse.quote(text[:1500])))
         return f"Открыт {service}, вопрос скопирован в буфер обмена (если поле пустое: Ctrl+V и Enter)."

@@ -1,5 +1,6 @@
 """Разговор с моделью: запросы, поток, история и чистка ответа."""
 
+import ast
 import json
 import re
 import urllib.error
@@ -98,6 +99,22 @@ ACTIONS_PROMPT = (
 ACTION_WORDS = re.compile(
     r"откр|відкр|созда|сдела|зроби|запуст|включ|найд|поищ|поиск|загугл|гугл|папк|файл|браузер|сайт|вкладк|"
     r"прочит|прочт|перескаж|перенес|перемест|перелож|спрос|напиш|сохран|покаж|посмотр|список|ютуб|youtube|claude|клод|chatgpt|чатгпт|gemini|гемини|deepseek|дипсик|\.\w{2,4}\b|https?:", re.I)
+
+def written_call(content):
+    """Модель иногда пишет вызов инструмента текстом: ask_ai(service="gemini", text="…").
+    Если весь ответ такой вызов, возвращает его как настоящий, иначе None."""
+    source = str(content).strip().strip("`").strip()
+    source = re.sub(r"^(?:tool_code|python)\s+", "", source)
+    try:
+        node = ast.parse(source, mode="eval").body
+        name = node.func.id
+        args = {k.arg: ast.literal_eval(k.value) for k in node.keywords}
+    except (SyntaxError, ValueError, AttributeError):
+        return None
+    if node.args or None in args or name not in [t["function"]["name"] for t in TOOLS]:
+        return None
+    return {"id": "text", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=False)}}
 
 
 def wants_actions(history):

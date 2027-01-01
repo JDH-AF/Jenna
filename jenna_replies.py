@@ -18,7 +18,7 @@ import jenna_brains
 import jenna_intents
 import jenna_system
 from jenna_render import POSES
-from jenna_model import http_json, server_models, ACTIONS_PROMPT, TOOLS, clean_history, pick_model, stream_chat, strip_thinking, wants_actions
+from jenna_model import http_json, server_models, ACTIONS_PROMPT, TOOLS, clean_history, pick_model, stream_chat, strip_thinking, wants_actions, written_call
 from jenna_config import voice_log, CONFIG_PATH, DEFAULT_CONFIG, LOCAL_URL, ROOT, SECRETS_PATH, read_json, save_json
 from jenna_chat import ChatWindow
 from jenna_actions import QUICK_DONE, fast_command, file_command, known_folder, open_in_system, run_action
@@ -388,7 +388,7 @@ class Replies:
                 raise RuntimeError("Ollama доступен, но список моделей пуст. Укажи имя модели в настройках.")
 
         message = {}
-        for _ in range(5):                       # несколько шагов: создать папку, потом файл
+        for step in range(5):                    # несколько шагов: создать папку, потом файл
             try:
                 if mode == "cloud":
                     key = read_json(SECRETS_PATH, {}).get(cloud["provider"], "")
@@ -411,6 +411,11 @@ class Replies:
                 messages = [first] + history[1:]
                 message = self.request_message(mode, base, model, messages, None)
             calls = message.get("tool_calls") or []
+            if tools and not calls and step == 0:
+                call = written_call(strip_thinking(message.get("content") or ""))
+                if call:                         # вызов написан текстом: выполняем его
+                    calls = [call]
+                    message = {"role": "assistant", "content": "", "tool_calls": calls}
             if not calls or not tools:
                 break
             messages.append(message)
