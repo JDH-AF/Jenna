@@ -428,7 +428,7 @@ class Motion:
         thinking = self.recognizing or (self.replying and not self.talking)
         loading = f"качаю {self.download['done']}%" if self.download is not None else ""
         self.show_label((jenna_ball.LINE if now < self.ball.cry_until else
-                        "время вышло!" if now < self.alarm_until else
+                        self.alarm_label if now < self.alarm_until else
                         "слушаю…" if listening else "думаю…" if thinking else loading))
         # прыжок окна: два коротких подскока
         if self.hop_base is not None:

@@ -219,25 +219,36 @@ class Replies:
 
     def ring_timers(self, now):
         """Когда время вышло: говорит, пишет в чат и подпрыгивает."""
+        if self.replying or self.speaking or self.recognizing:     # не перебивает саму себя
+            return
         due = [t for t in self.timers if t[0] <= now]
-        if not due or self.replying or self.speaking:      # не перебивает саму себя
+        if not due:
+            if now >= self.reminders_from:       # после запуска даёт голосу загрузиться
+                text = self.reminders.due()
+                if text:
+                    self.announce(text, now, show=text.startswith("Пока меня не было"))
             return
         timer = min(due)
         self.timers.remove(timer)
         name = self.config.get("user_name")
         text = (f"{name}, время" if name else "Время") + \
             f" вышло! Таймер на {jenna_extra.duration(timer[1], accusative=True)}."
+        self.announce(text, now)
+
+    def announce(self, text, now, show=False):
+        """Говорит сама: таймер или напоминание."""
         self.window.show()
         if self.chat is None:
             self.chat = ChatWindow(self)
         self.chat.write("Дженна:\n", "jenna")
         self.chat.write(text + "\n\n")
         self.alarm_until = now + 6
+        self.alarm_label = "напоминаю!" if text.startswith(("Напоминаю", "Пока меня")) else "время вышло!"
         if sys.platform == "win32":
             import winsound
             winsound.MessageBeep(winsound.MB_ICONASTERISK)
-        if self.config.get("chat_only"):
-            self.open_chat()                         # вслух не скажет, поэтому показывает
+        if self.config.get("chat_only") or show:
+            self.open_chat()                         # вслух не скажет или это пропущенное: показывает
         self.celebrate()
         self.say(text, lambda: self.set_talking(True))
 
@@ -345,6 +356,10 @@ class Replies:
         history = clean_history(history)
         self.action_log = []
         said = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
+        if said:                                 # раньше таймера: «напомни через 20 минут …» с текстом
+            answer = self.on_main(lambda: self.reminders.command(said))
+            if answer is not None:
+                return answer
         said = jenna_intents.canonical(said, self.config.get("modules", [])) or said
         if said:
             if re.match(r"(?i)\s*(?:привет|здравствуй|доброе утро|добрый (?:день|вечер))", history[-1]["content"]):
