@@ -112,9 +112,8 @@ class JennaApp(Motion, Menu, Replies):
         if self.config.get("tier") not in jenna_fast.TIERS:
             self.config["tier"] = "standard"
         self.config.pop("thinking", None)            # режим размышлений убран
-        self.history = read_json(HISTORY_PATH, [])
-        if not isinstance(self.history, list):
-            self.history = []
+        self.history = []                       # каждый запуск с чистой историей, даже после сбоя
+        save_json(HISTORY_PATH, self.history)
 
         self.chat = self.settings = None
         self.speaker = Speaker(
@@ -526,6 +525,8 @@ class JennaApp(Motion, Menu, Replies):
 
     def quit(self):
         self.timer.stop()
+        self.history = []
+        save_json(HISTORY_PATH, self.history)
         if getattr(self, "hotkey_filter", None) is not None:
             self.hotkey_filter.unregister()
         if self.settings is not None:

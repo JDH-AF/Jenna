@@ -100,6 +100,8 @@ class ChatWindow(QWidget):
         self.status.setVisible(bool(text))
 
     def remember(self, role, content):
+        if role == "user" and len(self.history) >= 10:
+            self.history = []                   # больше 10 сообщений не копим: начинаем заново
         self.history.append({"role": role, "content": content})
         self.app.history = self.history[-24:]
         save_json(HISTORY_PATH, self.app.history)
