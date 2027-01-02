@@ -16,6 +16,7 @@ import jenna_extra
 import jenna_looks
 import jenna_brains
 import jenna_intents
+import jenna_math
 import jenna_system
 from jenna_render import POSES
 from jenna_model import http_json, server_models, ACTIONS_PROMPT, TOOLS, clean_history, pick_model, stream_chat, strip_thinking, wants_actions, written_call
@@ -381,6 +382,9 @@ class Replies:
             answer = self.on_main(lambda: self.reminders.command(said))
             if answer is not None:
                 return answer
+        counted = jenna_math.answer(said) if said else None
+        if counted:
+            return counted
         said = jenna_intents.unstutter(said)
         last, until = getattr(self, "last_adjust", ("", 0.0))
         said = jenna_intents.follow_up(said, last if time.monotonic() < until else "")
