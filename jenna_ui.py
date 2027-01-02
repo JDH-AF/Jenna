@@ -1,6 +1,7 @@
 """Общее для окон: вызов из других потоков, диалоги, прозрачное окно персонажа."""
 
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetricsF, QColor, QFont, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
@@ -162,7 +163,12 @@ def dark_title_bar(window):
 
 
 def app_icon():
-    """Значок для панели задач и заголовков: оранжевый круг с буквой."""
+    """Единая иконка Jenna для окна чата, панели задач и системных диалогов."""
+    root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+    picture = QPixmap(str(root / "JennaIcon.jpg"))
+    if not picture.isNull():
+        return QIcon(picture)
+    # Запасной значок на случай, если файл изображения отсутствует.
     picture = QPixmap(64, 64)
     picture.fill(Qt.transparent)
     p = QPainter(picture)

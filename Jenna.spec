@@ -4,8 +4,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH).resolve()
-datas = [
-]
+datas = [(str(ROOT / "JennaIcon.jpg"), ".")]
 binaries = []
 hiddenimports = [
     "silero_stress",
@@ -45,6 +44,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="Jenna",
+    icon=str(ROOT / "Jenna.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -65,4 +65,5 @@ coll = COLLECT(
     upx=False,
     upx_exclude=[],
     name="Jenna",
+    icon=str(ROOT / "Jenna.ico"),
 )

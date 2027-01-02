@@ -1,7 +1,5 @@
 __pycache__/
 model/
-build/
-dist/
 whisper_model/
 silero/
 *.zip
@@ -21,3 +19,6 @@ jenna.lock
 *.bad
 reminders.json
 timing.log
+dist/
+build/
+JennaIcon.jpg

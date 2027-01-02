@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 
 Write-Host '=== Jenna 1.0: проверка ресурсов ===' -ForegroundColor Cyan
 if (Test-Path (Join-Path $PSScriptRoot 'jenna.lock')) { Remove-Item (Join-Path $PSScriptRoot 'jenna.lock') -Force }
-$required = @('Jenna.pyw', 'Jenna.spec', 'LICENSE', 'persona.txt', 'aliases.json', 'character/character.json')
+$required = @('Jenna.pyw', 'Jenna.spec', 'Jenna.ico', 'JennaIcon.jpg', 'LICENSE', 'persona.txt', 'aliases.json', 'character/character.json')
 foreach ($item in $required) {
     if (-not (Test-Path $item)) { throw "Не найден обязательный файл: $item. Распакуй весь архив Jenna." }
 }
@@ -20,7 +20,7 @@ $exe = Join-Path $release 'Jenna.exe'
 if (-not (Test-Path $exe)) { throw 'PyInstaller не создал dist/Jenna/Jenna.exe. Смотри сообщение об ошибке выше.' }
 
 # Ресурсы приложения лежат рядом с EXE; технические DLL PyInstaller собраны в _internal.
-$rootFiles = @('LICENSE', 'README.md', 'persona.txt', 'aliases.json')
+$rootFiles = @('LICENSE', 'README.md', 'persona.txt', 'aliases.json', 'JennaIcon.jpg')
 foreach ($file in $rootFiles) {
     Copy-Item (Join-Path $PSScriptRoot $file) (Join-Path $release $file) -Force
 }
