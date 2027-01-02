@@ -41,6 +41,8 @@ import jenna_fast
 import jenna_looks
 import jenna_reactions
 import jenna_reminders
+import jenna_startup
+import jenna_hotkey
 from jenna_splash import Splash
 from jenna_render import Character
 from jenna_motion import Motion
@@ -62,6 +64,7 @@ class JennaApp(Motion, Menu, Replies):
             PERSONA_PATH.write_text(DEFAULT_PERSONA, encoding="utf-8")
         self.persona = PERSONA_PATH.read_text(encoding="utf-8")
         self.config = read_json(CONFIG_PATH, DEFAULT_CONFIG)
+        autostart_missing = "autostart" not in self.config
         for k, v in DEFAULT_CONFIG.items():
             self.config.setdefault(k, v)
 
@@ -98,8 +101,11 @@ class JennaApp(Motion, Menu, Replies):
                 len(parts) != 3 or parts[1] not in COMMERCIAL_MODELS or parts[2] not in speakers):
             voice = DEFAULT_VOICE
         self.config["voice"] = voice
-        if voice != previous_voice or before is not None or voice_config_changed:
+        if voice != previous_voice or before is not None or voice_config_changed or autostart_missing:
             save_json(CONFIG_PATH, self.config)
+        autostart_ok, autostart_error = jenna_startup.set_autostart(bool(self.config.get("autostart", True)))
+        if not autostart_ok:
+            timing_log(f"автозапуск не настроен: {autostart_error}")
         if self.config.get("max_tokens") == 220:      # прежнее значение обрывало ответы на полуслове
             self.config["max_tokens"] = 500
         if self.config.get("tier") not in jenna_fast.TIERS:
@@ -220,6 +226,10 @@ class JennaApp(Motion, Menu, Replies):
 
         self.reactions = jenna_reactions.Reactions(self, time.monotonic())
         self.build_menu()
+        self.hotkey_filter = jenna_hotkey.GlobalHotkey(self.hotkey_open)
+        QApplication.instance().installNativeEventFilter(self.hotkey_filter)
+        if sys.platform == "win32" and not self.hotkey_filter.registered:
+            timing_log(f"горячая клавиша Alt+J не зарегистрирована: {self.hotkey_filter.error}")
         self.timer = QTimer()
         self.timer.setTimerType(Qt.PreciseTimer)#type: ignore
         self.timer.timeout.connect(self.animate)
@@ -279,6 +289,13 @@ class JennaApp(Motion, Menu, Replies):
         self.window.show()
         later(800, self.first_start)
         self.timer.start(15)
+
+    def hotkey_open(self):
+        """Alt+J показывает Дженну и открывает окно чата."""
+        if not self.window.isVisible():
+            self.window.showNormal()
+        self.window.raise_()
+        self.open_chat()
 
     def open_chat(self):
         if self.chat is None:
@@ -505,6 +522,8 @@ class JennaApp(Motion, Menu, Replies):
 
     def quit(self):
         self.timer.stop()
+        if getattr(self, "hotkey_filter", None) is not None:
+            self.hotkey_filter.unregister()
         if self.settings is not None:
             self.settings.hide()                 # несохранённые настройки не должны мешать выходу
         if self.listener is not None:

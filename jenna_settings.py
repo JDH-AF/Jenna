@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QGridLa
 import jenna_extra
 import jenna_fast
 import jenna_system
+import jenna_startup
 from jenna_actions import known_folder
 from jenna_config import CONFIG_PATH, ROOT, save_json, voice_log
 from jenna_ui import SIZES, later
@@ -25,7 +26,8 @@ HELLO = "Привет, я Дженна! Давай помогу тебе мен�
 TIPS = (
     ("Начни с этого", (("«Дженна, …»", "позови по имени и скажи, что нужно"),
                        ("«Дженна, стоп»", "замолчит"))),
-    ("Мышь", (("Двойной щелчок", "открыть чат"),
+    ("Мышь и клавиатура", (("Двойной щелчок", "открыть чат"),
+              ("Alt + J", "открыть чат из любой программы"),
               ("Правая кнопка", "меню"),
               ("Потянуть", "перенести"),
               ("Погладить голову", "обрадуется, а если долго, то смутится"))),
@@ -49,7 +51,8 @@ SWITCHES = (("chat_only", "Только чат (без голоса и микр�
             ("sounds", "Звуки", True),
             ("reactions", "Реакции и реплики без просьбы", True),
             ("watch_apps", "Комментировать открытые программы", True),
-            ("allow_power", "Разрешить выключать компьютер", False))
+            ("allow_power", "Разрешить выключать компьютер", False),
+            ("autostart", "Запускать Дженну при включении компьютера", True))
 
 VOICE_RATE_LABELS = ("Очень медленно", "Медленно", "Обычно", "Быстро", "Очень быстро")
 VOICE_PITCH_LABELS = ("Очень низкий", "Низкий", "Обычный", "Высокий", "Очень высокий")
@@ -216,6 +219,12 @@ class SettingsWindow(QWidget):
         layout.addLayout(row)
 
         layout.addWidget(label("Поведение", "head"))
+        hotkey = getattr(self.app, "hotkey_filter", None)
+        if hotkey is not None and not hotkey.registered:
+            hotkey_text = f"Alt + J недоступна: {hotkey.error}"
+        else:
+            hotkey_text = "Alt + J — открыть чат из любой программы."
+        layout.addWidget(label(hotkey_text, "note"))
         self.checks = {}
         for key, title, _ in SWITCHES:
             switch = Switch(title)
@@ -367,6 +376,14 @@ class SettingsWindow(QWidget):
             return
         values, app = self.draft(), self.app
         new = {key: value for key, value in values.items() if value != self.loaded[key]}
+        autostart_changed = "autostart" in new
+        old_autostart = bool(self.loaded.get("autostart", True))
+        if autostart_changed:
+            ok, error = jenna_startup.set_autostart(bool(values["autostart"]))
+            if not ok:
+                self.state.setText(f"Не удалось изменить автозапуск: {error}")
+                self.save_button.setEnabled(True)
+                return
         setters = {"size": app.set_size, "chat_only": app.set_chat_only, "animations": app.set_animations,
                    "dance": app.set_dance, "sounds": app.set_sounds, "allow_power": app.set_power,
                    "voice_rate": lambda value: setattr(app.speaker, "rate", value),
@@ -393,6 +410,9 @@ class SettingsWindow(QWidget):
         app.speaker.volume = voice_values["voice_volume"]
 
         if not save_json(CONFIG_PATH, app.config):
+            if autostart_changed:
+                jenna_startup.set_autostart(old_autostart)
+                app.config["autostart"] = old_autostart
             self.state.setText("Не удалось записать config.json. Проверь права доступа к папке Jenna.")
             self.save_button.setEnabled(True)
             return

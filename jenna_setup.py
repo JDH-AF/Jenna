@@ -9,6 +9,7 @@ HELLO = "Привет, я Дженна! Давай помогу тебе мен�
 TIPS = ("<b>Как звать:</b> скажи «Дженна» и команду, например «Дженна, открой ютуб».<br>"
         "<b>Чтобы замолчала:</b> «стоп».<br>"
         "<b>Мышь:</b> двойной щелчок открывает чат, правый щелчок открывает меню.<br>"
+        "<b>Клавиатура:</b> Alt + J открывает чат из любой программы.<br>"
         "<b>Что умею:</b> открывать и закрывать программы, работать с файлами, менять громкость и яркость, "
         "говорить погоду и новости, ставить таймер.<br>"
         "<b>Музыка и кино:</b> добавь ссылку в меню → Модули.<br><br>"
@@ -48,14 +49,18 @@ def ask(config):
     scan.setChecked(True)
     power = QCheckBox("Выключать и перезагружать компьютер по моей просьбе (15 секунд на отмену)")
     power.setChecked(bool(config.get("allow_power")))
+    autostart = QCheckBox("Запускать Дженну автоматически при включении компьютера")
+    autostart.setChecked(bool(config.get("autostart", True)))
 
     wizard.addPage(page(HELLO, "Как тебя зовут?", name, "Твой город (для погоды):", city,
                         "Твоя страна (для новостей):", country))
-    wizard.addPage(page("Что мне можно", scan, power,
-                        "Всё это можно поменять потом. Список программ хранится в файле aliases.json."))
+    wizard.addPage(page("Что мне можно", scan, power, autostart,
+                        "Автозапуск можно отключить позже в настройках. "
+                        "Список программ хранится в файле aliases.json."))
     wizard.addPage(page("Самое важное", TIPS))
     wizard.resize(560, 420)
     if not wizard.exec():
         return None
     return {"user_name": name.text().strip()[:30], "city": city.text().strip()[:40],
-            "country": country.currentText(), "scan": scan.isChecked(), "allow_power": power.isChecked()}
+            "country": country.currentText(), "scan": scan.isChecked(), "allow_power": power.isChecked(),
+            "autostart": autostart.isChecked()}

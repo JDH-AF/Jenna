@@ -39,6 +39,7 @@ DEFAULT_CONFIG = {
     "temperature": 0.8,
     "max_tokens": 500,
     "always_on_top": True,
+    "autostart": True,      # запускать при входе пользователя в Windows
     "animation_fps": 30,
     "voice_rate": 3,       # Быстро
     "voice_pitch": 4,      # Очень высокий

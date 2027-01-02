@@ -13,6 +13,8 @@ import jenna_download
 import jenna_fast
 import jenna_brains
 import jenna_settings
+import jenna_setup
+import jenna_startup
 from jenna_config import CONFIG_PATH, DEFAULT_CONFIG, MODEL_DIR, SECRETS_PATH, read_json, save_json
 from jenna_ui import later, SIZES, messagebox, work_area
 from jenna_model import server_models
@@ -82,12 +84,29 @@ class Menu:
     def first_start(self):
         fresh = not self.config.get("onboarded")
         if fresh:
+            answers = jenna_setup.ask(self.config)
+            should_scan = True                 # сохраняем прежнее поведение при пропуске мастера
+            if answers is not None:
+                should_scan = bool(answers.get("scan", True))
+                self.config.update({
+                    "user_name": answers.get("user_name", ""),
+                    "city": answers.get("city", ""),
+                    "country": answers.get("country", self.config.get("country", "")),
+                    "allow_power": bool(answers.get("allow_power", False)),
+                })
+                requested_autostart = bool(answers.get("autostart", True))
+                ok, error = jenna_startup.set_autostart(requested_autostart)
+                if ok:
+                    self.config["autostart"] = requested_autostart
+                else:
+                    messagebox.showwarning("Автозапуск Дженны", error)
             self.config["onboarded"] = True
             save_json(CONFIG_PATH, self.config)
             self.gesture("wave", 4.0)
-            self.say(jenna_settings.HELLO, lambda: self.set_talking(True))
+            self.say(jenna_setup.HELLO, lambda: self.set_talking(True))
             self.open_settings("settings")
-            self.scan_apps()
+            if should_scan:
+                self.scan_apps()
         if not self.config.get("chat_only"):
             self.start_listening()
 
