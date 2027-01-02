@@ -13,10 +13,9 @@ from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
-from jenna_config import ROOT
 from jenna_ui import later
 from jenna_voice import (
-    COMMERCIAL_MODEL, DEFAULT_VOICE, RU_SPEAKERS, SILERO_DIR, Speaker,
+    COMMERCIAL_MODEL, RU_SPEAKERS, SILERO_DIR, Speaker,
 )
 
 
@@ -112,6 +111,11 @@ class VoiceManager(QWidget):
             loaded = self.app.speaker.silero.ready(COMMERCIAL_MODEL)
             state = "загружена в память" if loaded else "есть на диске"
             self.model_status.setText(f"Модель: {state} · {size_mb:.0f} МБ")
+            if (SILERO_DIR / "v5_5_ru.pt").exists():
+                self.model_status.setText(
+                    self.model_status.text() + "\\nНайдена старая v5_5_ru (NC). Она не используется; "
+                    "удали файл вручную для очистки."
+                )
             self.install_button.setText("Проверить / загрузить")
             self.preview_button.setEnabled(not self.busy)
             self.select_button.setEnabled(not self.busy)
@@ -165,11 +169,11 @@ class VoiceManager(QWidget):
 
     def _worker_finished(self, error):
         self.set_busy(False)
+        self.refresh()
         if error:
             self.model_status.setText("Ошибка: " + error)
         else:
             self.model_status.setText("Проверка завершена. Модель готова.")
-        self.refresh()
 
     def install_model(self):
         self._run_worker(
@@ -199,7 +203,9 @@ class VoiceManager(QWidget):
                 engine.synthesize(COMMERCIAL_MODEL, speaker_id, pitch,
                                   "Привет! Это пример моего голоса.", path)
                 preview = Speaker(voice, pitch)
-                preview.play(path, "waveaudio", int(time.monotonic() * 1000), lambda: None)
+                played = preview.play(path, "waveaudio", int(time.monotonic() * 1000), lambda: None)
+                if not played:
+                    raise RuntimeError("Не удалось воспроизвести пример голоса.")
             finally:
                 path.unlink(missing_ok=True)
             return
