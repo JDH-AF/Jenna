@@ -149,7 +149,7 @@ BLUSH_SECONDS = 4.0
 PRIORITY = {"drag_more": 3, "pet_more": 3, "fall": 2, "limb": 2, "drag": 2, "pet": 2, "off": 2,
             "glasses": 1, "scarf": 1, "hat": 1, "bow": 1, "clothes": 1}
 GAP = 3.0             # тишина между репликами, секунд
-WAIT = 8.0            # сколько реплика ждёт своей очереди, потом уже неуместна
+WAIT = 2.5            # сколько реплика ждёт, пока дозвучит «ой» или «ах»; очереди нет
 
 PROGRAMS = {
     "code": "code cursor windsurf devenv pycharm64 idea64 rider64 clion64 webstorm64 sublime_text notepad++ studio64",
@@ -271,18 +271,21 @@ class Reactions:
         return text
 
     def react(self, key, now, gap=6.0):
-        """Реагирует на событие: краснеет сразу, говорит по очереди. True, если принято."""
+        """Реагирует на событие: краснеет сразу, говорит, только если свободна. True, если принято."""
         if not self.enabled() or not self.app.window.isVisible() or now - self.last.get(key, -1e9) < gap:
             return False
-        rank = PRIORITY.get(key, 0)
-        # болтовня не ждёт в очереди: занята сейчас, значит попробует позже
-        if not rank and (self.pending or self.busy(now) or self.sounding(now) or now < self.free_at):
-            return False
-        self.last[key] = now
         if key in BLUSH:
             self.blush_goal, self.blush_until = BLUSH[key], now + BLUSH_SECONDS
-        if self.pending is None or rank >= self.pending[0]:      # место одно: важное вытесняет мелкое
-            self.pending = (rank, key, now + WAIT)
+        # занята или ещё идёт пауза: фраза пропадает, а не откладывается на потом
+        if self.app.speaking or self.busy(now) or now < self.free_at:
+            return False
+        rank = PRIORITY.get(key, 0)
+        if not rank and (self.pending or self.sounding(now)):
+            return False
+        if self.pending and rank < self.pending[0]:             # важное вытесняет мелкое
+            return False
+        self.last[key] = now
+        self.pending = (rank, key, now + WAIT)
         self.speak_next(now)
         return True
 
@@ -301,10 +304,10 @@ class Reactions:
         if self.pending is None:
             return
         rank, key, deadline = self.pending
-        if now > deadline or not self.enabled():
+        if now > deadline or not self.enabled() or now < self.free_at or self.busy(now):
             self.pending = None
             return
-        if now < self.free_at or self.busy(now) or self.sounding(now):
+        if self.sounding(now):
             return
         self.pending = None
         # в режиме «только чат» и когда играет звук (кино, звонок) молчит
