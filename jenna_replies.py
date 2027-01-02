@@ -411,7 +411,7 @@ class Replies:
                 result = f"Ошибка: {exc}"
             if result is not None:
                 if self.voice_turn and result.startswith("Не нашла"):
-                    return jenna_intents.SORRY + "Что открыть?"
+                    return f"Не нашла «{PENDING['name']}». Что открыть?"
                 return self.fast_reply(result)
         if history and history[-1]["role"] == "user" and (self.voice_turn or self.config.get("actions", True)):
             again = jenna_intents.misheard(history[-1]["content"], self.voice_turn)

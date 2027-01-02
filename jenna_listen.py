@@ -92,12 +92,31 @@ def split_wake(text):
     return False, text
 
 
+# ---------- Тихий микрофон ----------
+TARGET_PEAK = 20000      # до какой громкости подтягивать речь (из 32767)
+MAX_GAIN = 8.0           # сильнее не усиливаем, иначе вылезает шум
+NOISE_PEAK = 250         # тише этого считаем тишиной и не подстраиваемся
+
+
+def boost(chunk, level):
+    """Усиливает тихий звук. level: недавняя громкость речи. Возвращает (звук, новый level)."""
+    samples = array.array("h", chunk)
+    peak = max(map(abs, samples), default=0)
+    level = max(peak, level * 0.97)              # вверх сразу, вниз плавно
+    if level < NOISE_PEAK:
+        return chunk, level
+    gain = min(MAX_GAIN, TARGET_PEAK / level)
+    if gain <= 1.0:
+        return chunk, level
+    return array.array("h", (max(-32768, min(32767, int(x * gain))) for x in samples)).tobytes(), level
+
+
 # ---------- Whisper: точно разбирает команду (Vosk только ловит имя и паузы) ----------
 WHISPER_DIR = ROOT / "whisper_model"   # модель скачается сюда сама при первом запуске
 
 
-WHISPER_HINT = ("Дженна, открой ютуб. Дженна, создай папку на рабочем столе. Открой браузер, гугл, "
-                "загрузки, документы. Спроси у Claude или ChatGPT.")
+# только слова, без готовых команд: на шуме Whisper любит повторять подсказку как услышанное
+WHISPER_HINT = "Дженна, ютуб, гугл, браузер, Claude, ChatGPT."
 
 
 def load_whisper(size):
@@ -115,7 +134,8 @@ def whisper_text(model, audio):
     samples = numpy.frombuffer(bytes(audio), dtype=numpy.int16).astype(numpy.float32) / 32768.0
     segments, _ = model.transcribe(samples, language="ru", beam_size=3, initial_prompt=WHISPER_HINT,
                                    condition_on_previous_text=False, vad_filter=True)
-    return " ".join(part.text.strip() for part in segments).strip()
+    # куски, где речи скорее всего не было, пропускаем
+    return " ".join(part.text.strip() for part in segments if part.no_speech_prob < 0.6).strip()
 
 
 def best_text(rough, exact):
@@ -135,6 +155,7 @@ class Listener:
         self.on_ready, self.on_partial, self.on_stop = on_ready, on_partial, on_stop
         self.needs_exact, self.size, self.whisper = needs_exact, size, None
         self.on_thinking = on_thinking
+        self.generation = 0                     # растёт, когда накопленные фразы устарели
         threading.Thread(target=self.run, daemon=True).start()
 
     def prepare_whisper(self):
@@ -155,6 +176,10 @@ class Listener:
         except Exception as exc:
             voice_log(f"whisper не загрузился: {exc!r}")
 
+    def cancel(self):
+        """Забывает всё, что услышано раньше и ещё не разобрано."""
+        self.generation += 1
+
     def refine(self, rough, audio):
         """Переслушивает фразу через Whisper, если она обращена к Дженне."""
         if self.whisper is None or not self.needs_exact(rough):
@@ -174,12 +199,15 @@ class Listener:
     def recognize(self, phrases):
         while not self.stopped.is_set():
             try:
-                rough, audio = phrases.get(timeout=0.3)
+                rough, audio, generation = phrases.get(timeout=0.3)
             except queue.Empty:
+                continue
+            if generation != self.generation:
+                voice_log("пропускаю старую фразу: " + rough)
                 continue
             try:
                 text = self.refine(rough, audio)
-                if len(text) >= 2:
+                if len(text) >= 2 and generation == self.generation:
                     self.on_text(text)
             except Exception as exc:
                 voice_log(f"не разобрала фразу: {exc!r}")
@@ -213,6 +241,7 @@ class Listener:
                 self.on_ready()
                 loudest, report = 0, time.monotonic() + 5
                 was_busy = False
+                level = 0.0
                 while not self.stopped.is_set():
                     try:
                         chunk = chunks.get(timeout=0.3)
@@ -223,6 +252,7 @@ class Listener:
                         voice_log(f"громкость {loudest} из 32767" + (", занята ответом" if self.is_busy() else "")
                                   + (f", отстаю на {chunks.qsize() / 4:.0f} с" if chunks.qsize() > 4 else ""))
                         loudest, report = 0, time.monotonic() + 5
+                    chunk, level = boost(chunk, level)
                     busy = self.is_busy()
                     if busy != was_busy:        # старый звук не переносим через ответ
                         recognizer.Reset()
@@ -242,7 +272,7 @@ class Listener:
                         text = json.loads(recognizer.Result()).get("text", "").strip()
                         if text:
                             voice_log("услышала: " + text)
-                            phrases.put((text, bytes(audio)))
+                            phrases.put((text, bytes(audio), self.generation))
                         audio.clear()
                     else:
                         partial = json.loads(recognizer.PartialResult()).get("partial", "")

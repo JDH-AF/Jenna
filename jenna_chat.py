@@ -116,6 +116,8 @@ class ChatWindow(QWidget):
         if spoken is None:
             self.entry.clear()
         self.app.voice_turn = spoken is not None
+        if self.app.listener is not None:
+            self.app.listener.cancel()           # повторы и старые фразы не догоняют этот запрос
         self.app.speaker.stop()
         self.app.replying = True
         self.add_line("user", text)
