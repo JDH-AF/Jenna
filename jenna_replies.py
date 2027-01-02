@@ -379,6 +379,7 @@ class Replies:
             answer = self.on_main(lambda: self.reminders.command(said))
             if answer is not None:
                 return answer
+        said = jenna_intents.unstutter(said)
         said = jenna_intents.canonical(said, self.config.get("modules", [])) or said
         if said:
             if re.match(r"(?i)\s*(?:привет|здравствуй|доброе утро|добрый (?:день|вечер))", history[-1]["content"]):
@@ -412,8 +413,8 @@ class Replies:
                 if self.voice_turn and result.startswith("Не нашла"):
                     return jenna_intents.SORRY + "Что открыть?"
                 return self.fast_reply(result)
-        if self.voice_turn and history and history[-1]["role"] == "user":
-            again = jenna_intents.misheard(history[-1]["content"])
+        if history and history[-1]["role"] == "user" and (self.voice_turn or self.config.get("actions", True)):
+            again = jenna_intents.misheard(history[-1]["content"], self.voice_turn)
             if again:
                 if again.endswith("открыть?"):          # следующим ответом можно назвать только программу
                     PENDING.update(name="", until=time.monotonic() + 30)

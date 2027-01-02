@@ -94,17 +94,29 @@ ASK_AGAIN = (
     (r"прибавь|убавь|увеличь|уменьши", "Что именно: громкость или яркость?"),
 )
 # тут человек явно просит что-то придумать или найти: это работа модели
-FOR_MODEL = {"и", "потом", "затем", "напиши", "придумай", "найди", "поиск", "расскажи", "объясни", "чтобы", "не"}
+FOR_MODEL = {"напиши", "придумай", "найди", "поиск", "расскажи", "объясни", "чтобы", "не"}
+# «и открой», «потом создай»: несколько действий подряд, это тоже модели
+SEVERAL = re.compile(r"\b(?:и|потом|затем) (?:открой|запусти|включи|выключи|закрой|поставь|создай|сделай)\b")
+STRAY = re.compile(r"(?i)^(\W*(?:(?:дженна|женя)\W+)?(?:открой|открыть|запусти|запустить|включи|вруби)),?"
+                   r"(?:\s+(?:и|а|э+|эм+|ну)\b,?)+(?=\s+\w)")
 SORRY = "Извини, не расслышала. "
 
 
-def misheard(text):
-    """Переспрос для обрывка команды или None: тогда пусть отвечает модель."""
-    said = words(text)
+def unstutter(text):
+    """«Открой и телеграм» -> «Открой телеграм»."""
+    return STRAY.sub(r"\1", str(text))
+
+
+def misheard(text, voice=True):
+    """Переспрос для непонятой команды или None: тогда пусть отвечает модель.
+    Напечатанное переспрашивается, только если просили что-то открыть."""
+    said = words(unstutter(text))
     core = [w for w in said if w not in FILLERS]
-    if not core or len(core) > 7 or "?" in str(text) or set(said) & FOR_MODEL:
+    if not core or len(core) > 12 or "?" in str(text) or set(said) & FOR_MODEL or SEVERAL.search(" ".join(said)):
         return None
     question = next((q for verbs, q in ASK_AGAIN if re.fullmatch(verbs, core[0])), None)
+    if not voice:
+        return "Не нашла такое. Что открыть?" if question == "Что открыть?" else None
     if question is None and core[0] != "сделай":
         return None
     have = set(core)
