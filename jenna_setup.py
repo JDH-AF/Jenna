@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Приветствие при самом первом запуске: имя, город, страна, разрешения и главное о Дженне."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLabel, QLineEdit, QVBoxLayout, QWizard, QWizardPage
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QLabel, QLineEdit, QPushButton,
+                               QVBoxLayout, QWizard, QWizardPage)
+
+from jenna_license import show_license
 
 import jenna_extra
 
@@ -57,10 +60,19 @@ def ask(config):
     wizard.addPage(page("Что мне можно", scan, power, autostart,
                         "Автозапуск можно отключить позже в настройках. "
                         "Список программ хранится в файле aliases.json."))
-    wizard.addPage(page("Самое важное", TIPS))
-    wizard.resize(560, 420)
-    if not wizard.exec():
+    terms = QCheckBox("Я прочитал(а) и принимаю условия Jenna Community License 1.0")
+    terms.setChecked(False)
+    read_license = QPushButton("Прочитать лицензию")
+    read_license.clicked.connect(lambda: show_license(wizard))
+    final_page = page("Условия использования", TIPS, read_license, terms,
+                      "Для продолжения необходимо принять лицензию. Если вы не согласны, закройте это окно.")
+    wizard.addPage(final_page)
+    finish_button = wizard.button(QWizard.FinishButton)
+    finish_button.setEnabled(False)
+    terms.toggled.connect(finish_button.setEnabled)
+    wizard.resize(560, 480)
+    if not wizard.exec() or not terms.isChecked():
         return None
     return {"user_name": name.text().strip()[:30], "city": city.text().strip()[:40],
             "country": country.currentText(), "scan": scan.isChecked(), "allow_power": power.isChecked(),
-            "autostart": autostart.isChecked()}
+            "autostart": autostart.isChecked(), "license_accepted": True}

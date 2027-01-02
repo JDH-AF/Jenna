@@ -17,6 +17,7 @@ import jenna_extra
 import jenna_fast
 import jenna_system
 import jenna_startup
+from jenna_license import show_license
 from jenna_actions import known_folder
 from jenna_config import CONFIG_PATH, ROOT, save_json, voice_log
 from jenna_ui import SIZES, later
@@ -655,6 +656,9 @@ class SettingsWindow(QWidget):
             layout.addWidget(link_label(title, url))
 
         layout.addWidget(label("Лицензия Jenna Community License 1.0", "head"))
+        read_button = QPushButton("Прочитать полный текст лицензии")
+        read_button.clicked.connect(lambda: show_license(self))
+        layout.addWidget(read_button)
         layout.addWidget(label(
             "Оригинальный автор: JDH. Исходный код можно изучать, изменять и распространять бесплатно. "
             "Платное распространение оригинальной или изменённой версии, продажа копий и платный доступ "

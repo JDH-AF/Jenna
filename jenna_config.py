@@ -4,11 +4,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parent)
 
 
 CHARACTER_DIR = ROOT / "character"
@@ -93,20 +95,25 @@ VOICE_LOG = ROOT / "voice.log"         # что происходит с микр
 
 
 def timing_log(line):
-    """Сколько заняли прогрев и ответы: timing.log рядом с программой."""
+    """Диагностический лог выключен в релизе; включается только явно для отладки."""
+    if os.environ.get("JENNA_DEBUG_LOGS") != "1":
+        return
     try:
         path = ROOT / "timing.log"
         big = path.exists() and path.stat().st_size > 200_000
         with open(path, "w" if big else "a", encoding="utf-8") as out:
-            out.write(time.strftime("%d.%m %H:%M:%S ") + line + "\n")
+            out.write(time.strftime("%d.%m %H:%M:%S ") + str(line) + "\n")
     except OSError:
         pass
 
 
 def voice_log(line, start=False):
+    """Диагностический лог выключен в релизе; включается только явно для отладки."""
+    if os.environ.get("JENNA_DEBUG_LOGS") != "1":
+        return
     try:
-        start = start or VOICE_LOG.exists() and VOICE_LOG.stat().st_size > 1_000_000   # не растёт вечно
+        start = start or VOICE_LOG.exists() and VOICE_LOG.stat().st_size > 1_000_000
         with open(VOICE_LOG, "w" if start else "a", encoding="utf-8") as out:
-            out.write(time.strftime("%H:%M:%S ") + line + "\n")
+            out.write(time.strftime("%H:%M:%S ") + str(line) + "\n")
     except OSError:
         pass

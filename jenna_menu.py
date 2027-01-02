@@ -83,9 +83,14 @@ class Menu:
 
     def first_start(self):
         fresh = not self.config.get("onboarded")
-        if fresh:
+        needs_license = not self.config.get("license_accepted", False)
+        if fresh or needs_license:
             answers = jenna_setup.ask(self.config)
-            should_scan = True                 # сохраняем прежнее поведение при пропуске мастера
+            if answers is None or not answers.get("license_accepted"):
+                # Без явного согласия условиям приложение не переходит в рабочий режим.
+                self.quit()
+                return
+            should_scan = True
             if answers is not None:
                 should_scan = bool(answers.get("scan", True))
                 self.config.update({
@@ -93,6 +98,7 @@ class Menu:
                     "city": answers.get("city", ""),
                     "country": answers.get("country", self.config.get("country", "")),
                     "allow_power": bool(answers.get("allow_power", False)),
+                    "license_accepted": True,
                 })
                 requested_autostart = bool(answers.get("autostart", True))
                 ok, error = jenna_startup.set_autostart(requested_autostart)
@@ -101,6 +107,7 @@ class Menu:
                 else:
                     messagebox.showwarning("Автозапуск Дженны", error)
             self.config["onboarded"] = True
+            self.config["license_accepted"] = True
             save_json(CONFIG_PATH, self.config)
             self.gesture("wave", 4.0)
             self.say(jenna_setup.HELLO, lambda: self.set_talking(True))

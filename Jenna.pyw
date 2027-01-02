@@ -329,12 +329,12 @@ class JennaApp(Motion, Menu, Replies):
                    "--port", LOCAL_URL.rsplit(":", 1)[1], "-c", "8192", "--jinja",
                    "--chat-template-kwargs", '{"enable_thinking":false}']
         try:
-            with open(MODEL_DIR / "llama.log", "wb") as log:
-                self.server = subprocess.Popen(command, cwd=str(engines[0].parent), stdout=log,
-                                               stderr=subprocess.STDOUT,
-                                               # чуть ниже приоритет: анимация и голос не дёргаются
-                                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                                               | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+            self.server = subprocess.Popen(
+                command, cwd=str(engines[0].parent),
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                # чуть ниже приоритет: анимация и голос не дёргаются
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         except OSError as exc:
             messagebox.showerror("Локальная модель не запустилась", str(exc))
             return
@@ -412,8 +412,7 @@ class JennaApp(Motion, Menu, Replies):
                 return
             except Exception:
                 if self.server.poll() is not None: # type: ignore
-                    log = (MODEL_DIR / "llama.log").read_text(encoding="utf-8", errors="replace")
-                    raise RuntimeError("llama-server закрылся:\n" + log[-700:])
+                    raise RuntimeError("llama-server завершился. Проверь наличие совместимой модели и llama-server.exe в папке model.")
                 time.sleep(1)
         raise RuntimeError("Модель слишком долго загружается. Смотри model/llama.log")
 
@@ -447,7 +446,7 @@ class JennaApp(Motion, Menu, Replies):
                 if self.speaker.voice == voice:
                     self.speaker.warm()
                     if voice not in self.speaker.warmed:
-                        raise RuntimeError("Модель загрузилась, но пробная озвучка не удалась. Подробности — в voice.log.")
+                        raise RuntimeError("Модель загрузилась, но пробная озвучка не удалась. Проверь настройки голоса и доступность модели Silero.")
             except ImportError:
                 error = "Не установлены библиотеки. В командной строке выполни:\n\n" + SILERO_INSTALL
             except Exception as exc:
