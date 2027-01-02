@@ -6,6 +6,7 @@ Double-click this .pyw file to launch it without a console window.
 """
 import atexit
 import random
+import re
 import subprocess
 import sys
 import threading
@@ -489,6 +490,8 @@ class JennaApp(Motion, Menu, Replies):
         if not called and now >= self.listen_until:
             return                              # разговор не с ней
         text = rest
+        if re.fullmatch(r"(?i)[\s,.!]*(?:(?:м+|э+|а+|х?м+|эм+)[\s,.!]*)+", text):
+            return                              # «ммм»: это не просьба, ждём дальше
         self.listen_until = self.attentive_until = 0.0
         if text.lower().strip(" .!,") in STOP_WORDS:
             self.voice_turn = False             # «хватит», «стоп»: просто перестаёт слушать
