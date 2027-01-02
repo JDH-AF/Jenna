@@ -39,14 +39,16 @@ import jenna_ball
 import jenna_fast
 import jenna_looks
 import jenna_reactions
+import jenna_reminders
 from jenna_render import Character
 from jenna_motion import Motion
 from jenna_menu import Menu
 from jenna_replies import Replies
 from jenna_ui import Avatar, SIZES, later, make_application, messagebox, work_area
-from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json
+from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json, save_json
 from jenna_chat import ChatWindow
-from jenna_voice import LIP_STEP, SILERO_DIR, SILERO_INSTALL, Speaker, loudness
+from jenna_voice import (COMMERCIAL_MODELS, DEFAULT_VOICE, LIP_STEP, RU_SPEAKERS,
+                          SILERO_DIR, SILERO_INSTALL, Speaker, loudness)
 from jenna_listen import Listener, STOP_WORDS, WAKE_SECONDS, split_wake
 from jenna_model import http_json
 from jenna_actions import known_folder
@@ -63,6 +65,18 @@ class JennaApp(Motion, Menu, Replies):
         before = self.config.pop("voice_before", None)      # был пункт меню «Мужской голос»
         if before and self.config.get("voice", "").startswith("vosk:"):
             self.config["voice"] = before
+        # Не используем Silero-модели с NC-лицензией в коммерческой сборке.
+        # Старые v5_5_ru (в т.ч. baya) переводим на голос из CIS Base MIT.
+        previous_voice = self.config.get("voice")
+        voice = previous_voice or DEFAULT_VOICE
+        speakers = {speaker for speaker, _ in RU_SPEAKERS}
+        parts = str(voice).split(":")
+        if parts[0] == "silero" and (
+                len(parts) != 3 or parts[1] not in COMMERCIAL_MODELS or parts[2] not in speakers):
+            voice = DEFAULT_VOICE
+        self.config["voice"] = voice
+        if voice != previous_voice or before is not None:
+            save_json(CONFIG_PATH, self.config)
         if self.config.get("max_tokens") == 220:      # прежнее значение обрывало ответы на полуслове
             self.config["max_tokens"] = 500
         if self.config.get("tier") not in jenna_fast.TIERS:
@@ -73,7 +87,7 @@ class JennaApp(Motion, Menu, Replies):
             self.history = []
 
         self.chat = self.settings = None
-        self.speaker = Speaker(self.config.get("voice", "ru-RU-SvetlanaNeural"),
+        self.speaker = Speaker(self.config.get("voice", DEFAULT_VOICE),
                                int(self.config.get("voice_pitch", 8)))
         self.speaker.muted = bool(self.config.get("chat_only"))
         self.listener = None
@@ -81,6 +95,7 @@ class JennaApp(Motion, Menu, Replies):
         self.loading_voices = set()
         self.speaking = False
         self.replying = False
+        self.recognizing = False             # состояние распознавания для анимации и таймеров
         self.quiet_until = 0.0
         self.talking = False
         self.drag_offset = None
@@ -130,6 +145,9 @@ class JennaApp(Motion, Menu, Replies):
         self.eye_open = [1.0, 1.0]
         self.pulled = None                # рука или нога, за которую тянут
         self.timers, self.alarm_until = [], 0.0
+        # Напоминания и задержка их проверки создаются до запуска анимационного таймера.
+        self.reminders = jenna_reminders.Reminders()
+        self.reminders_from = time.monotonic() + 5.0
         # руки: какая поза, до какого времени, текущие углы [плечо, локоть, слой]
         self.arm_pose, self.arm_until = None, 0.0
         self.arms = {side: [0.0, 0.0, 0] for side in "lr"}

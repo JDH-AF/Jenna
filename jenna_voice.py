@@ -1,7 +1,6 @@
-"""Озвучка: Silero, Vosk-TTS, голоса Windows и Microsoft."""
+"""Озвучка: Silero CIS Base (MIT), Vosk-TTS и системный голос Windows."""
 
 import array
-import importlib.util
 import math
 import os
 import queue
@@ -13,9 +12,9 @@ import threading
 import time
 import wave
 from pathlib import Path
-import urllib.request
 
 from jenna_config import NO_WINDOW, ROOT, timing_log, voice_log
+from jenna_download import download
 
 
 # системный голос Windows: работает без интернета
@@ -39,13 +38,34 @@ def speech_text(text):
 
 # ---------- Голоса Silero: работают на компьютере, без интернета ----------
 SILERO_DIR = ROOT / "silero"
-
-
 SILERO_URL = "https://models.silero.ai/models/tts/ru/{}.pt"
-
-
 SILERO_INSTALL = "py -m pip install torch silero-stress"
 
+# Обе модели CIS Base опубликованы под MIT. Остальные семейства Silero
+# (в частности v5_5_ru с голосом baya) для коммерческого продукта не подходят.
+COMMERCIAL_MODELS = frozenset({"v5_cis_base", "v5_cis_base_nostress"})
+COMMERCIAL_MODEL = "v5_cis_base_nostress"
+DEFAULT_VOICE = f"silero:{COMMERCIAL_MODEL}:ru_zhazira"
+
+# Русские speaker ID из официального каталога CIS Base (у всех префикс ru_).
+RU_SPEAKERS = (
+    ("ru_gamat", "Гамат"), ("ru_zara", "Зара"),
+    ("ru_aigul", "Айгуль"), ("ru_alfia", "Альфия"),
+    ("ru_alfia2", "Альфия 2"), ("ru_miyau", "Мияу"),
+    ("ru_ramilia", "Рамиля"), ("ru_anatoliy", "Анатолий"),
+    ("ru_dmitriy", "Дмитрий"), ("ru_larisa", "Лариса"),
+    ("ru_vika", "Вика"), ("ru_eduard", "Эдуард"),
+    ("ru_zhadyra", "Жадыра"), ("ru_zhazira", "Жазира"),
+    ("ru_kejilgan", "Кейжилган"), ("ru_kermen", "Кермен"),
+    ("ru_nurgul", "Нургуль"), ("ru_oksana", "Оксана"),
+    ("ru_onaoy", "Онаой"), ("ru_safarhuja", "Сафархуджа"),
+    ("ru_albina", "Альбина"), ("ru_marat", "Марат"),
+    ("ru_bogdan", "Богдан"), ("ru_saida", "Саида"),
+    ("ru_igor", "Игорь"), ("ru_roman", "Роман"),
+    ("ru_karina", "Карина"), ("ru_ekaterina", "Екатерина"),
+    ("ru_alexandr", "Александр"), ("ru_sibday", "Сибдай"),
+    ("ru_zinaida", "Зинаида"),
+)
 
 SILERO_PITCH = {8: "high", 20: "x-high"}
 
@@ -135,7 +155,9 @@ class Silero:
         return name in self.models and (not name.startswith("v5_cis") or self.accentor is not None)
 
     def prepare(self, name):
-        """Скачивает модель один раз и загружает её. Ошибки летят наружу."""
+        """Скачивает и загружает только модели Silero с коммерческой лицензией MIT."""
+        if name not in COMMERCIAL_MODELS:
+            raise ValueError(f"Модель Silero {name!r} не разрешена в коммерческой сборке.")
         with self.lock:
             import torch
             torch.set_num_threads(4)
@@ -146,17 +168,7 @@ class Silero:
                 path = SILERO_DIR / f"{name}.pt"
                 if not path.exists():
                     SILERO_DIR.mkdir(parents=True, exist_ok=True)
-                    part = path.with_suffix(".part")
-                    with urllib.request.urlopen(SILERO_URL.format(name), timeout=60) as source, open(part, "wb") as target:
-                        size = int(source.headers.get("Content-Length") or 0)
-                        while True:
-                            block = source.read(1 << 16)
-                            if not block:
-                                break
-                            target.write(block)
-                    if size and part.stat().st_size != size:
-                        raise RuntimeError("Голос скачался не полностью, попробуй ещё раз.")
-                    part.replace(path)
+                    download(SILERO_URL.format(name), path, threading.Event(), lambda _: None, magic=None)
                 model = torch.package.PackageImporter(str(path)).load_pickle("tts_models", "model")
                 model.to(torch.device("cpu"))
                 self.models[name] = model
@@ -324,9 +336,7 @@ class Speaker:
                 if voice.startswith(("silero:", "vosk:")):
                     if self.local(voice, text, number, begin):
                         return
-                    voice = "ru-RU-SvetlanaNeural"      # пока голос не готов
-                if not (importlib.util.find_spec("edge_tts") and self.neural(text, number, begin, voice)):
-                    self.system_voice(text, number, begin)
+                self.system_voice(text, number, begin)
             except Exception as exc:
                 voice_log(f"озвучка не получилась: {exc!r}")
             finally:
@@ -417,30 +427,6 @@ class Speaker:
             self.sound = None                # пауза между предложениями: рот закрыт
         mci(f"close {alias}", None, 0, None)
         return True
-
-    def neural(self, text, number, begin, voice):
-        """Живой голос Microsoft (нужен интернет). False, если не получилось."""
-        if sys.platform != "win32":
-            return False
-        path = Path(tempfile.gettempdir()) / f"jenna_voice_{os.getpid()}_{number}.mp3"
-        try:
-            self.process = subprocess.Popen(
-                [sys.executable, "-m", "edge_tts", "--voice", voice, f"--pitch={self.pitch:+d}Hz",
-                 "--text=" + text, "--write-media", str(path)],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
-            try:
-                code = self.process.wait(timeout=40)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                return False
-            if code != 0 or number != self.generation:
-                return number != self.generation
-            return self.play(path, "mpegvideo", number, begin)
-        finally:
-            try:
-                path.unlink()
-            except OSError:
-                pass
 
     def system_voice(self, text, number, begin):
         if sys.platform != "win32" or number != self.generation:

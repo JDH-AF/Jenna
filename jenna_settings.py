@@ -208,6 +208,12 @@ class SettingsWindow(QWidget):
             layout.addWidget(switch)
             self.checks[key] = switch
 
+        layout.addWidget(label("Голос", "head"))
+        self.voice_button = QPushButton("Выбрать голос…")
+        self.voice_button.setCursor(Qt.PointingHandCursor)
+        self.voice_button.clicked.connect(self.app.open_voice_manager)
+        layout.addWidget(self.voice_button)
+
         layout.addWidget(label("О тебе", "head"))
         self.name = QLineEdit()
         self.name.setMaxLength(30)

@@ -69,6 +69,16 @@ class Menu:
         self.menu.addAction("Закрыть Дженну", self.quit)
         style_menu(self.menu)
 
+    def open_voice_manager(self):
+        """Открывает проверку, установку и выбор локальных голосов из настроек."""
+        import jenna_voice_manager
+        if getattr(self, "voice_manager", None) is None:
+            self.voice_manager = jenna_voice_manager.VoiceManager(self)
+        self.voice_manager.refresh()
+        self.voice_manager.showNormal()
+        self.voice_manager.raise_()
+        self.voice_manager.activateWindow()
+
     def first_start(self):
         fresh = not self.config.get("onboarded")
         if fresh:
