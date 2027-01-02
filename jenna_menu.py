@@ -13,6 +13,7 @@ import jenna_download
 import jenna_fast
 import jenna_brains
 import jenna_settings
+import jenna_voice_manager
 from jenna_config import CONFIG_PATH, DEFAULT_CONFIG, MODEL_DIR, SECRETS_PATH, read_json, save_json
 from jenna_ui import later, SIZES, messagebox, work_area
 from jenna_model import server_models
@@ -61,6 +62,7 @@ class Menu:
         group.addAction(self.cloud_action)
         if self.config.get("cloud"):
             self.cloud_action.setChecked(True)
+        self.menu.addAction("Голоса…", self.open_voice_manager)
         if self.character.wardrobe:
             self.build_wardrobe(self.menu.addMenu("Гардероб"))
         self.menu.addSeparator()
@@ -68,6 +70,15 @@ class Menu:
         self.menu.addSeparator()
         self.menu.addAction("Закрыть Дженну", self.quit)
         style_menu(self.menu)
+
+    def open_voice_manager(self):
+        """Открывает проверку, установку и выбор локальных голосов."""
+        if getattr(self, "voice_manager", None) is None:
+            self.voice_manager = jenna_voice_manager.VoiceManager(self)
+        self.voice_manager.refresh()
+        self.voice_manager.showNormal()
+        self.voice_manager.raise_()
+        self.voice_manager.activateWindow()
 
     def first_start(self):
         fresh = not self.config.get("onboarded")
