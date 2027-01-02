@@ -1,5 +1,7 @@
 __pycache__/
 model/
+build/
+dist/
 whisper_model/
 silero/
 *.zip

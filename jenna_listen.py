@@ -8,12 +8,50 @@ import re
 import sys
 import threading
 import time
+import urllib.request
+import zipfile
 
 from jenna_config import ROOT, voice_log
 
 
 # ---------- Голос ----------
-VOICE_DIR = ROOT / "voice_model"       # сюда распаковывается модель распознавания Vosk
+VOICE_DIR = ROOT / "voice_model"       # сюда автоматически загружается модель распознавания Vosk
+VOSK_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
+VOSK_MODEL_ARCHIVE = "vosk-model-small-ru-0.22.zip"
+
+
+def ensure_vosk_model():
+    """При первом запуске автоматически скачивает и распаковывает компактную модель Vosk."""
+    VOICE_DIR.mkdir(parents=True, exist_ok=True)
+    if any(p.is_dir() and (p / "final.mdl").is_file() for p in VOICE_DIR.rglob("am")):
+        return
+
+    archive = VOICE_DIR / VOSK_MODEL_ARCHIVE
+    partial = archive.with_suffix(archive.suffix + ".part")
+    request = urllib.request.Request(
+        VOSK_MODEL_URL,
+        headers={"User-Agent": "Jenna/1.0 (Vosk model setup)"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response, partial.open("wb") as out:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+        partial.replace(archive)
+        root = VOICE_DIR.resolve()
+        with zipfile.ZipFile(archive) as package:
+            for member in package.infolist():
+                destination = (VOICE_DIR / member.filename).resolve()
+                if destination != root and root not in destination.parents:
+                    raise RuntimeError("Архив Vosk содержит недопустимый путь.")
+            package.extractall(VOICE_DIR)
+        if not any(p.is_file() for p in VOICE_DIR.rglob("am")):
+            raise RuntimeError("В архиве Vosk не найдена модель распознавания.")
+    finally:
+        partial.unlink(missing_ok=True)
+        archive.unlink(missing_ok=True)
 
 
 # Как распознаватель может услышать «Дженна»: джейн, джана, дженни и так далее.
@@ -153,9 +191,12 @@ class Listener:
             voice_log("запускаю микрофон", start=True)
             import sounddevice
             import vosk
-            models = [p.parent for p in sorted(VOICE_DIR.rglob("am")) if p.is_dir()]
+            models = [p.parent for p in sorted(VOICE_DIR.rglob("am")) if p.is_dir() and (p / "final.mdl").is_file()]
             if not models:
-                raise RuntimeError("В папке voice_model нет модели Vosk.")
+                ensure_vosk_model()
+                models = [p.parent for p in sorted(VOICE_DIR.rglob("am")) if p.is_dir() and (p / "final.mdl").is_file()]
+            if not models:
+                raise RuntimeError("Не удалось подготовить модель Vosk. Проверь подключение к интернету.")
             vosk.SetLogLevel(-1)
             recognizer = vosk.KaldiRecognizer(vosk.Model(str(models[0])), 16000)
             chunks = queue.Queue()
@@ -209,7 +250,10 @@ class Listener:
                             self.on_partial(partial)
         except ImportError as exc:
             voice_log(f"ошибка импорта: {exc}")
-            self.on_error("Не установлены библиотеки. В командной строке выполни:\n\npy -m pip install vosk sounddevice")
+            self.on_error(
+                "Не найдены компоненты голосового ввода: " + str(exc) +
+                "\n\nВ полной сборке Jenna эти компоненты должны быть уже включены."
+            )
         except Exception as exc:
             voice_log(f"ошибка: {exc!r}")
             self.on_error(str(exc))
