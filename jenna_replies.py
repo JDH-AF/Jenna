@@ -345,6 +345,13 @@ class Replies:
 
     def system_prompt(self, tools):
         system = self.persona
+        system += (
+            "\n\nДля устной речи: формулируй ответы так, чтобы их было приятно слушать. "
+            "Делай фразы естественной длины, отделяй разные мысли точками, "
+            "ставь запятые в местах коротких пауз, а вопросительные и восклицательные "
+            "знаки используй только по смыслу. Не превращай обычный разговор в список "
+            "и не злоупотребляй многоточиями или тире."
+        )
         if self.config.get("user_name"):
             system += (f"\nСобеседника зовут {self.config['user_name']}. Иногда, но не в каждом ответе, "
                        "обращайся по имени.")
@@ -431,10 +438,10 @@ class Replies:
                 if tools:                        # модель или сервер не умеют инструменты
                     tools = None
                     self.action_log.append("Эта модель не приняла инструменты: сейчас только разговор.")
-                    messages[0] = {"role": "system", "content": self.persona}
+                    messages[0] = {"role": "system", "content": self.system_prompt(None)}
                     continue
                 # некоторые шаблоны моделей не принимают роль system
-                first = {"role": "user", "content": self.persona + "\n\n" + history[0]["content"]}
+                first = {"role": "user", "content": self.system_prompt(None) + "\n\n" + history[0]["content"]}
                 messages = [first] + history[1:]
                 message = self.request_message(mode, base, model, messages, None)
             calls = message.get("tool_calls") or []

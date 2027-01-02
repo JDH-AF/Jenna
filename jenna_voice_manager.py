@@ -195,7 +195,9 @@ class VoiceManager(QWidget):
 
         speaker_id = self.voice.currentData()
         voice = self.selected_voice()
-        pitch = int(self.app.config.get("voice_pitch", 8))
+        pitch = int(self.app.config.get("voice_pitch", 4))
+        rate = int(self.app.config.get("voice_rate", 3))
+        volume = int(self.app.config.get("voice_volume", 100))
 
         def work():
             path = Path(tempfile.gettempdir()) / (
@@ -205,8 +207,8 @@ class VoiceManager(QWidget):
                 engine = self.app.speaker.silero
                 engine.prepare(COMMERCIAL_MODEL)
                 engine.synthesize(COMMERCIAL_MODEL, speaker_id, pitch,
-                                  "Привет! Это пример моего голоса.", path)
-                preview = Speaker(voice, pitch)
+                                  "Привет! Это пример моего голоса.", path, rate, volume)
+                preview = Speaker(voice, pitch, rate, volume)
                 played = preview.play(path, "waveaudio", preview.generation, lambda: None)
                 if not played:
                     raise RuntimeError("Не удалось воспроизвести пример голоса.")

@@ -10,8 +10,8 @@ import threading
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout,
-                               QWidget)
+                               QLineEdit, QProgressBar, QPushButton, QScrollArea, QSlider, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 import jenna_extra
 import jenna_fast
@@ -50,6 +50,9 @@ SWITCHES = (("chat_only", "Только чат (без голоса и микр�
             ("reactions", "Реакции и реплики без просьбы", True),
             ("watch_apps", "Комментировать открытые программы", True),
             ("allow_power", "Разрешить выключать компьютер", False))
+
+VOICE_RATE_LABELS = ("Очень медленно", "Медленно", "Обычно", "Быстро", "Очень быстро")
+VOICE_PITCH_LABELS = ("Очень низкий", "Низкий", "Обычный", "Высокий", "Очень высокий")
 
 ORANGE, BACK, FIELD, TEXT, DIM = "#ff7a1a", "#141215", "#231f25", "#f6eee8", "#9b9095"
 
@@ -214,6 +217,19 @@ class SettingsWindow(QWidget):
         self.voice_button.clicked.connect(self.app.open_voice_manager)
         layout.addWidget(self.voice_button)
 
+        self.voice_rate = self.add_voice_slider(
+            layout, "Скорость речи", 0, 4, 3,
+            lambda value: f"{value + 1}/5 · {VOICE_RATE_LABELS[value]}")
+        self.voice_pitch = self.add_voice_slider(
+            layout, "Высота голоса", 0, 4, 4,
+            lambda value: VOICE_PITCH_LABELS[value])
+        self.voice_volume = self.add_voice_slider(
+            layout, "Громкость", 0, 100, 100,
+            lambda value: f"{value}%", step=5, tick=25)
+        layout.addWidget(label(
+            "Скорость и высота настраиваются для голоса Silero. "
+            "Громкость также применяется к локальной озвучке.", "note"))
+
         layout.addWidget(label("О тебе", "head"))
         self.name = QLineEdit()
         self.name.setMaxLength(30)
@@ -245,23 +261,59 @@ class SettingsWindow(QWidget):
         layout.addStretch()
         self.pages.addWidget(tab)
 
+    def add_voice_slider(self, layout, title, minimum, maximum, initial, formatter,
+                         step=1, tick=1):
+        layout.addWidget(label(title))
+        row = QHBoxLayout()
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(minimum, maximum)
+        slider.setSingleStep(step)
+        slider.setPageStep(step)
+        slider.setTickPosition(QSlider.TicksBelow)
+        slider.setTickInterval(tick)
+        slider.setValue(initial)
+        value_label = label(formatter(initial), "note")
+        value_label.setMinimumWidth(126)
+        slider.valueChanged.connect(
+            lambda value, target=value_label, fmt=formatter: target.setText(fmt(value)))
+        slider.valueChanged.connect(self.changed)
+        row.addWidget(slider, 1)
+        row.addWidget(value_label)
+        layout.addLayout(row)
+        return slider
+
+    @staticmethod
+    def _bounded_int(value, default, minimum, maximum):
+        try:
+            value = int(value)
+        except (TypeError, ValueError):
+            value = default
+        return max(minimum, min(maximum, value))
+
     # ---------- черновик ----------
     def stored(self):
         """То, что сейчас действует (часть можно менять и фразами в чате)."""
         config = self.app.config
         size = config.get("size")
         result = {key: bool(config.get(key, default)) for key, _, default in SWITCHES}
+        raw_pitch = self._bounded_int(config.get("voice_pitch", 4), 4, 0, 20)
+        pitch = {8: 3, 20: 4}.get(raw_pitch, min(4, raw_pitch))
         result.update(size=size if size in SIZES else "standard", user_name=config.get("user_name", ""),
                       city=config.get("city", ""),
                       country=config.get("country", jenna_extra.DEFAULT_COUNTRY),
-                      modules=copy.deepcopy(config.get("modules", [])))
+                      modules=copy.deepcopy(config.get("modules", [])),
+                      voice_rate=self._bounded_int(config.get("voice_rate", 3), 3, 0, 4),
+                      voice_pitch=pitch,
+                      voice_volume=self._bounded_int(config.get("voice_volume", 100), 100, 0, 100))
         return result
 
     def draft(self):
         result = {key: switch.isChecked() for key, switch in self.checks.items()}
         result.update(size=next(key for key, b in self.sizes.items() if b.isChecked()),
                       user_name=self.name.text().strip(), city=self.city.text().strip(),
-                      country=self.country.currentText(), modules=copy.deepcopy(self.modules))
+                      country=self.country.currentText(), modules=copy.deepcopy(self.modules),
+                      voice_rate=self.voice_rate.value(), voice_pitch=self.voice_pitch.value(),
+                      voice_volume=self.voice_volume.value())
         return result
 
     def dirty(self):
@@ -276,6 +328,9 @@ class SettingsWindow(QWidget):
         self.name.setText(values["user_name"])
         self.city.setText(values["city"])
         self.country.setCurrentText(values["country"])
+        self.voice_rate.setValue(values["voice_rate"])
+        self.voice_pitch.setValue(values["voice_pitch"])
+        self.voice_volume.setValue(values["voice_volume"])
         self.modules = copy.deepcopy(values["modules"])
         self.link.clear()
         self.title.clear()
@@ -301,7 +356,10 @@ class SettingsWindow(QWidget):
         values, app = self.draft(), self.app
         new = {key: value for key, value in values.items() if value != self.loaded[key]}
         setters = {"size": app.set_size, "chat_only": app.set_chat_only, "animations": app.set_animations,
-                   "dance": app.set_dance, "sounds": app.set_sounds, "allow_power": app.set_power}
+                   "dance": app.set_dance, "sounds": app.set_sounds, "allow_power": app.set_power,
+                   "voice_rate": lambda value: setattr(app.speaker, "rate", value),
+                   "voice_pitch": lambda value: setattr(app.speaker, "pitch", value),
+                   "voice_volume": lambda value: setattr(app.speaker, "volume", value)}
         for key, value in new.items():
             if key in setters:
                 setters[key](value)
@@ -309,7 +367,23 @@ class SettingsWindow(QWidget):
                 app.config.pop("city", None)
             else:
                 app.config[key] = value
-        save_json(CONFIG_PATH, app.config)
+
+        # Сохраняем голосовые значения и в конфиг, и в активный Speaker.
+        # Раньше менялся только Speaker, поэтому self.load() тут же возвращал старые значения.
+        voice_values = {
+            "voice_rate": int(values["voice_rate"]),
+            "voice_pitch": int(values["voice_pitch"]),
+            "voice_volume": int(values["voice_volume"]),
+        }
+        app.config.update(voice_values)
+        app.speaker.rate = voice_values["voice_rate"]
+        app.speaker.pitch = voice_values["voice_pitch"]
+        app.speaker.volume = voice_values["voice_volume"]
+
+        if not save_json(CONFIG_PATH, app.config):
+            self.state.setText("Не удалось записать config.json. Проверь права доступа к папке Jenna.")
+            self.save_button.setEnabled(True)
+            return
         self.load()
         self.save_button.setText("✓ Сохранено")
         self.state.setText("Настройки записаны и уже действуют")

@@ -40,6 +40,9 @@ DEFAULT_CONFIG = {
     "max_tokens": 500,
     "always_on_top": True,
     "animation_fps": 30,
+    "voice_rate": 3,       # Быстро
+    "voice_pitch": 4,      # Очень высокий
+    "voice_volume": 100,   # 100%
 }
 
 
@@ -67,12 +70,19 @@ def read_json(path, fallback):
 
 
 def save_json(path, data):
+    """Атомарно сохраняет JSON. Возвращает False, если запись не удалась."""
     try:
         temporary = path.with_name(path.name + ".tmp")
         temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temporary, path)
+        return True
     except Exception:
-        pass
+        try:
+            temporary = path.with_name(path.name + ".tmp")
+            temporary.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return False
 
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)

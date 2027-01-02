@@ -12,6 +12,7 @@ import threading
 import time
 import importlib.util
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT_DIR))
@@ -40,17 +41,18 @@ import jenna_fast
 import jenna_looks
 import jenna_reactions
 import jenna_reminders
+from jenna_splash import Splash
 from jenna_render import Character
 from jenna_motion import Motion
 from jenna_menu import Menu
 from jenna_replies import Replies
 from jenna_ui import Avatar, SIZES, later, make_application, messagebox, work_area
-from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json, save_json
+from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json, save_json, timing_log
 from jenna_chat import ChatWindow
 from jenna_voice import (COMMERCIAL_MODELS, DEFAULT_VOICE, LIP_STEP, RU_SPEAKERS,
                           SILERO_DIR, SILERO_INSTALL, Speaker, loudness)
 from jenna_listen import Listener, STOP_WORDS, WAKE_SECONDS, split_wake
-from jenna_model import http_json
+from jenna_model import http_json, pick_model, server_models
 from jenna_actions import known_folder
 
 
@@ -62,6 +64,27 @@ class JennaApp(Motion, Menu, Replies):
         self.config = read_json(CONFIG_PATH, DEFAULT_CONFIG)
         for k, v in DEFAULT_CONFIG.items():
             self.config.setdefault(k, v)
+
+        # Голосовые значения по умолчанию: быстро, очень высокий тон, 100%.
+        # Переносим старую шкалу высоты 0..20 в новую шкалу Silero 0..4.
+        def voice_setting(key, default, minimum, maximum, legacy=None):
+            try:
+                value = int(self.config.get(key, default))
+            except (TypeError, ValueError):
+                value = default
+            if legacy and value in legacy:
+                value = legacy[value]
+            return max(minimum, min(maximum, value))
+
+        voice_defaults = {
+            "voice_rate": voice_setting("voice_rate", 3, 0, 4),
+            "voice_pitch": voice_setting("voice_pitch", 4, 0, 4, {8: 3, 20: 4}),
+            "voice_volume": voice_setting("voice_volume", 100, 0, 100),
+        }
+        voice_config_changed = any(self.config.get(key) != value
+                                   for key, value in voice_defaults.items())
+        self.config.update(voice_defaults)
+
         before = self.config.pop("voice_before", None)      # был пункт меню «Мужской голос»
         if before and self.config.get("voice", "").startswith("vosk:"):
             self.config["voice"] = before
@@ -75,7 +98,7 @@ class JennaApp(Motion, Menu, Replies):
                 len(parts) != 3 or parts[1] not in COMMERCIAL_MODELS or parts[2] not in speakers):
             voice = DEFAULT_VOICE
         self.config["voice"] = voice
-        if voice != previous_voice or before is not None:
+        if voice != previous_voice or before is not None or voice_config_changed:
             save_json(CONFIG_PATH, self.config)
         if self.config.get("max_tokens") == 220:      # прежнее значение обрывало ответы на полуслове
             self.config["max_tokens"] = 500
@@ -87,12 +110,16 @@ class JennaApp(Motion, Menu, Replies):
             self.history = []
 
         self.chat = self.settings = None
-        self.speaker = Speaker(self.config.get("voice", DEFAULT_VOICE),
-                               int(self.config.get("voice_pitch", 8)))
+        self.speaker = Speaker(
+            self.config.get("voice", DEFAULT_VOICE),
+            self.config["voice_pitch"],
+            self.config["voice_rate"],
+            self.config["voice_volume"])
         self.speaker.muted = bool(self.config.get("chat_only"))
         self.listener = None
         self.action_log, self.recent_actions, self.reply_number = [], [], 0
         self.loading_voices = set()
+        self.voice_load_errors = set()
         self.speaking = False
         self.replying = False
         self.recognizing = False             # состояние распознавания для анимации и таймеров
@@ -166,7 +193,14 @@ class JennaApp(Motion, Menu, Replies):
         threading.Thread(target=jenna_fast.index, args=(known_folder,), daemon=True).start()
 
         self.server = None
+        self.model_warming = False
         self.start_local_model()
+        # Если выбран отдельный локальный API (например LM Studio), прогреваем и его.
+        if self.server is None and not self.config.get("cloud") and self.local_model_endpoint():
+            self.model_warming = True
+            threading.Thread(target=self.warm_model, daemon=True).start()
+        if not self.config.get("chat_only"):
+            later(0, self.load_current_voice)   # голос загружается до появления Дженны
         atexit.register(self.stop_local_model)
 
         self.character = Character(CHARACTER_DIR)
@@ -183,14 +217,67 @@ class JennaApp(Motion, Menu, Replies):
         self.window.resize_to(self.scale)
         self.character.set_detail(self.scale, self.window.devicePixelRatioF())
         self.move_window(x, self.floor_y(x, bottom - height))
-        self.window.show()
 
         self.reactions = jenna_reactions.Reactions(self, time.monotonic())
         self.build_menu()
-        later(800, self.first_start)
         self.timer = QTimer()
         self.timer.setTimerType(Qt.PreciseTimer)#type: ignore
         self.timer.timeout.connect(self.animate)
+        self.splash = None
+        if self.warming_stage():
+            self.splash = Splash(self.quit)
+            self.splash.set_stage(self.warming_stage())
+            self.splash.show()
+            self.splash_timer = QTimer()
+            self.splash_timer.timeout.connect(self.check_warming)
+            self.splash_timer.start(100)
+        else:
+            self.appear()
+
+    def warming_stage(self):
+        """Текст для окна запуска; оно закрывается только после готовности модели и голоса."""
+        if self.model_warming:
+            return "Разогреваю языковую модель…"
+        if self.config.get("chat_only"):
+            return ""
+
+        voice = self.speaker.voice
+        if voice.startswith("silero:"):
+            name = voice.split(":", 2)[1]
+            if name in self.voice_load_errors:
+                return ""
+            if name in self.loading_voices or not self.speaker.silero.ready(name):
+                return "Загружаю и подготавливаю голос…"
+            if voice not in self.speaker.warmed:
+                return "Разогреваю голос…"
+        elif voice.startswith("vosk:"):
+            if self.speaker.vosk.loading:
+                return "Загружаю голос…"
+            if self.speaker.vosk.synth is not None and voice not in self.speaker.warmed:
+                return "Разогреваю голос…"
+        return ""
+
+    def check_warming(self):
+        """Показывает Дженну только после завершения фонового прогрева."""
+        stage = self.warming_stage()
+        if stage:
+            if self.splash is not None:
+                self.splash.set_stage(stage)
+            return
+        self.splash_timer.stop()
+        if self.splash is not None:
+            self.splash.finish()
+            self.splash = None
+        self.appear()
+
+    def appear(self):
+        """Дженна выходит на экран и начинает отвечать после прогрева."""
+        now = time.monotonic()
+        self.last_tick = self.started_at = now
+        self.reminders_from = now + 5.0
+        self.next_blink_at = now + random.uniform(*self.blink_range)
+        self.window.show()
+        later(800, self.first_start)
         self.timer.start(15)
 
     def open_chat(self):
@@ -233,6 +320,72 @@ class JennaApp(Motion, Menu, Replies):
                                                | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
         except OSError as exc:
             messagebox.showerror("Локальная модель не запустилась", str(exc))
+            return
+        if self.config.get("warmup", True):
+            self.model_warming = True
+            threading.Thread(target=self.warm_model, daemon=True).start()
+
+    def local_model_endpoint(self):
+        """Возвращает только локальный endpoint; удалённые API прогревать не нужно."""
+        mode = self.config.get("mode", "openai")
+        base = str(self.config.get("api_base", "")).strip().rstrip("/")
+        host = (urlparse(base).hostname or "").lower()
+        if mode not in ("openai", "ollama") or host not in ("localhost", "127.0.0.1", "::1"):
+            return None
+        if mode == "ollama" and base.endswith("/v1"):
+            base = base[:-3]
+        return mode, base
+
+    def warm_model(self):
+        """Короткий запрос загружает веса локальной модели до первого вопроса."""
+        server = self.server
+        try:
+            started = time.monotonic()
+            if server is not None:
+                self.wait_local_model()
+                mode, base, model = "openai", LOCAL_URL + "/v1", "local"
+            else:
+                endpoint = self.local_model_endpoint()
+                if endpoint is None:
+                    return
+                mode, base = endpoint
+                # Ждём локальный сервер, если он ещё поднимает модель.
+                deadline = time.monotonic() + 45
+                names = []
+                last_error = None
+                while time.monotonic() < deadline:
+                    try:
+                        names = server_models(base, mode, timeout=3)
+                        if names:
+                            break
+                        last_error = "сервер пока не сообщил загруженную модель"
+                    except Exception as exc:
+                        last_error = exc
+                    time.sleep(1)
+                if not names:
+                    raise RuntimeError(f"Локальная модель не появилась за 45 секунд: {last_error}")
+                model = str(self.config.get("model", "")).strip() or pick_model(names)
+                if not model:
+                    timing_log("прогрев модели пропущен: локальный сервер не вернул имя модели")
+                    return
+
+            messages = [
+                {"role": "system", "content": self.system_prompt(None)},
+                {"role": "user", "content": "привет"},
+            ]
+            url, payload = self.build_request(mode, base, model, messages, None)
+            if mode == "ollama":
+                payload.setdefault("options", {})["num_predict"] = 1
+            else:
+                payload["max_tokens"] = 1
+            http_json(url, payload, timeout=300)
+            timing_log(f"прогрев модели: {time.monotonic() - started:.1f} с")
+        except Exception as exc:
+            if server is self.server:
+                timing_log(f"прогрев модели не получился: {exc}")
+        finally:
+            if server is self.server:
+                self.model_warming = False
 
     def wait_local_model(self, limit=150):
         deadline = time.monotonic() + limit
@@ -257,19 +410,27 @@ class JennaApp(Motion, Menu, Replies):
         if name in self.loading_voices:
             return
         self.loading_voices.add(name)
+        self.voice_load_errors.discard(name)
         if not (SILERO_DIR / f"{name}.pt").exists():
             messagebox.showinfo("Дженна", "Скачиваю голос. Это нужно один раз и займёт несколько минут. "
-                                "Пока качаю, отвечаю запасным голосом.")
+                                "Пока загружается, Дженна появится после подготовки голоса.")
 
         def done(error):
             self.loading_voices.discard(name)
             if error:
+                self.voice_load_errors.add(name)
                 messagebox.showerror("Дженна: голос не загрузился", error)
 
         def work():
             error = ""
             try:
                 self.speaker.silero.prepare(name)
+                # Греем именно выбранный в данный момент голос, не старый голос,
+                # который пользователь мог поменять во время загрузки.
+                if self.speaker.voice == voice:
+                    self.speaker.warm()
+                    if voice not in self.speaker.warmed:
+                        raise RuntimeError("Модель загрузилась, но пробная озвучка не удалась. Подробности — в voice.log.")
             except ImportError:
                 error = "Не установлены библиотеки. В командной строке выполни:\n\n" + SILERO_INSTALL
             except Exception as exc:
@@ -294,6 +455,8 @@ class JennaApp(Motion, Menu, Replies):
     def load_current_voice(self):
         if self.speaker.voice.startswith("silero:"):
             self.load_voice(self.speaker.voice)
+        elif self.speaker.voice.startswith("vosk:"):
+            self.speaker.vosk.load(self.speaker.warm)
 
     def heard(self, text):
         if self.listener is None or self.replying:

@@ -2,6 +2,7 @@
 
 import array
 import math
+from html import escape as xml_escape
 import os
 import queue
 import re
@@ -23,17 +24,62 @@ SAPI_SCRIPT = (
     "Add-Type -AssemblyName System.Speech;"
     "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
     "try{$s.SelectVoiceByHints('Female','Adult',0,[Globalization.CultureInfo]'ru-RU')}catch{};"
+    "$s.Rate=$env:JENNA_SAPI_RATE;$s.Volume=$env:JENNA_SAPI_VOLUME;"
     "$t=[Console]::In.ReadToEnd();[Console]::Out.WriteLine('go');[Console]::Out.Flush();$s.Speak($t)")
 
 
 def speech_text(text):
-    """Убирает то, что не нужно читать вслух: код, ссылки, *действия*, смайлики."""
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    """Готовит читаемый вслух текст, сохраняя смысловые границы фраз."""
+    text = re.sub(r"```.*?```", " ", str(text), flags=re.S)
     text = re.sub(r"https?://\S+", " ", text)
     text = re.sub(r"(?<!\*)\*[^*\n]+\*(?!\*)", " ", text)
+    # Маркеры списков и Markdown-заголовков не должны произноситься.
+    text = re.sub(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+", "", text)
+    text = re.sub(r"(?m)^\s*#{1,6}\s*", "", text)
     text = re.sub(r"[*_#`~|<>]", " ", text)
-    text = re.sub("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text)
-    return re.sub(r"\s+", " ", text).strip()[:1500]
+    text = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    # Перенос строки разделяет произносимые пункты; после двоеточия
+    # оставляем обычную паузу, не создавая нелепую комбинацию ": .".
+    text = re.sub(r"([:;])[ \t]*\n[ \t]*", r"\1 ", text)
+    text = re.sub(r"[ \t]*\n[ \t]*\n[ \t]*", ". ", text)
+    text = re.sub(r"[ \t]*\n[ \t]*", ". ", text)
+    text = re.sub(r"\.{3,}", "…", text)
+    # Не дублируем точку, если исходная строка уже заканчивалась знаком.
+    text = re.sub(r"([.!?…])\s*\.\s*", r"\1 ", text)
+    text = re.sub(r"([:;])\s*\.\s*", r"\1 ", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\s+([,.;:!?…])", r"\1", text)
+    return text.strip()[:1500]
+
+
+def _with_ssml_pauses(text):
+    """Экранирует текст и добавляет короткие паузы после знаков препинания."""
+    text = str(text).replace("&", " и ").replace("<", " ").replace(">", " ")
+    markers = re.compile(r"([,;:]|[.!?…]+|[—–])(?=\s|$)")
+    chunks, cursor = [], 0
+    for match in markers.finditer(text):
+        chunks.append(xml_escape(text[cursor:match.start()], quote=False))
+        punctuation = match.group(1)
+        chunks.append(xml_escape(punctuation, quote=False))
+        if punctuation == ",":
+            pause = 140
+        elif punctuation in (";", ":"):
+            pause = 230
+        elif punctuation in ("—", "–"):
+            pause = 170
+        elif "…" in punctuation:
+            pause = 520
+        elif "?" in punctuation:
+            pause = 430
+        elif "!" in punctuation:
+            pause = 380
+        else:
+            pause = 340
+        chunks.append(f'<break time="{pause}ms"/>')
+        cursor = match.end()
+    chunks.append(xml_escape(text[cursor:], quote=False))
+    return "".join(chunks)
 
 
 # ---------- Голоса Silero: работают на компьютере, без интернета ----------
@@ -67,7 +113,9 @@ RU_SPEAKERS = (
     ("ru_zinaida", "Зинаида"),
 )
 
-SILERO_PITCH = {8: "high", 20: "x-high"}
+SILERO_PITCH = {0: "x-low", 1: "low", 2: "medium", 3: "high", 4: "x-high",
+                8: "high", 20: "x-high"}  # 8 и 20 — старые значения из config.json
+SILERO_RATE = {0: "x-slow", 1: "slow", 2: "medium", 3: "fast", 4: "x-fast"}
 
 
 UNITS = ("", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять",
@@ -127,15 +175,26 @@ def russify(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def split_speech(text, limit=300):
-    """Делит ответ на куски по предложениям: так голос начинает говорить быстрее."""
+def split_speech(text, limit=400):
+    """Делит речь по предложениям; длинную фразу режет у паузы или с коротким разделителем."""
     parts, current = [], ""
     for sentence in re.split(r"(?<=[.!?…])\s+", text):
         while len(sentence) > limit:
-            cut = sentence.rfind(" ", 0, limit)
-            cut = cut if cut > 0 else limit
-            parts.append((current + " " + sentence[:cut]).strip())
-            current, sentence = "", sentence[cut:].strip()
+            window = sentence[:limit + 1]
+            clauses = list(re.finditer(r"[,;:—–](?=\s)", window))
+            if clauses and clauses[-1].start() >= int(limit * 0.55):
+                cut = clauses[-1].end()
+            else:
+                cut = sentence.rfind(" ", 0, limit)
+                cut = cut if cut > 0 else limit
+            fragment = sentence[:cut].strip()
+            if fragment and fragment[-1] not in ",;:—–.!?…":
+                fragment += ","
+            if current:
+                fragment = (current + " " + fragment).strip()
+                current = ""
+            parts.append(fragment)
+            sentence = sentence[cut:].strip()
         if current and len(current) + len(sentence) >= limit:
             parts.append(current)
             current = ""
@@ -173,20 +232,27 @@ class Silero:
                 model.to(torch.device("cpu"))
                 self.models[name] = model
 
-    def synthesize(self, name, speaker, pitch, text, path):
+    def synthesize(self, name, speaker, pitch, text, path, rate=3, volume=100):
         import torch
-        if name.startswith("v5_cis"):
-            text = self.accentor(text)
+        # CIS Base не расставляет русские ударения самостоятельно: добавляем их
+        # через Silero Stress до построения SSML, сохраняя контекст предложения.
+        if name.startswith("v5_cis") and self.accentor is not None:
+            try:
+                text = self.accentor(text)
+            except Exception as exc:
+                voice_log(f"автоматическая расстановка ударений не сработала: {exc!r}")
         options = {"speaker": speaker, "sample_rate": 48000}
-        level = SILERO_PITCH.get(pitch)
-        if level:
-            safe = text.replace("&", " и ").replace("<", " ").replace(">", " ")
-            options["ssml_text"] = f'<speak><prosody pitch="{level}">{safe}</prosody></speak>'
-        else:
-            options["text"] = text
+        pitch_level = SILERO_PITCH.get(int(pitch), "medium")
+        rate_level = SILERO_RATE.get(int(rate), "medium")
+        marked_text = _with_ssml_pauses(text)
+        options["ssml_text"] = (
+            f'<speak><prosody pitch="{pitch_level}" rate="{rate_level}">'
+            f'{marked_text}</prosody></speak>'
+        )
         with self.lock:
             audio = self.models[name].apply_tts(**options)
-        samples = (audio.clamp(-1, 1) * 32767).to(torch.int16)
+        gain = max(0, min(100, int(volume))) / 100.0
+        samples = (audio.mul(gain).clamp(-1, 1) * 32767).to(torch.int16)
         with wave.open(str(path), "wb") as out:
             out.setnchannels(1)
             out.setsampwidth(2)
@@ -217,6 +283,29 @@ def loudness(path):
         return None
     top = sorted(values)[int(len(values) * 0.9)] or max(values)
     return [0.0 if v < top * 0.12 else min(1.0, 0.15 + 0.85 * v / top) for v in values]
+
+
+def scale_wave_volume(path, volume):
+    """Уменьшает громкость WAV в процентах, не меняя высоту и скорость."""
+    volume = max(0, min(100, int(volume)))
+    if volume >= 100:
+        return
+    try:
+        with wave.open(str(path), "rb") as source:
+            params = source.getparams()
+            raw = source.readframes(source.getnframes())
+        if params.sampwidth != 2:
+            return
+        samples = array.array("h")
+        samples.frombytes(raw)
+        gain = volume / 100.0
+        for index, sample in enumerate(samples):
+            samples[index] = int(sample * gain)
+        with wave.open(str(path), "wb") as target:
+            target.setparams(params)
+            target.writeframes(samples.tobytes())
+    except (OSError, EOFError, wave.Error):
+        voice_log("не удалось применить громкость к WAV")
 
 
 class VoskVoice:
@@ -252,14 +341,17 @@ class VoskVoice:
     def ready(self, name):
         return self.synth is not None
 
-    def synthesize(self, name, speaker, pitch, text, path):
+    def synthesize(self, name, speaker, pitch, text, path, rate=3, volume=100):
         self.synth.synth(text, str(path), speaker_id=int(speaker))
+        scale_wave_volume(path, volume)
 
 
 class Speaker:
-    def __init__(self, voice, pitch=8):
+    def __init__(self, voice, pitch=4, rate=3, volume=100):
         self.voice = voice
-        self.pitch = pitch
+        self.pitch = int(pitch)
+        self.rate = max(0, min(4, int(rate)))
+        self.volume = max(0, min(100, int(volume)))
         self.generation = 0
         self.process = None
         self.silero = Silero()
@@ -279,7 +371,8 @@ class Speaker:
         path = Path(tempfile.gettempdir()) / f"jenna_warm_{os.getpid()}.wav"
         try:
             started = time.monotonic()
-            engine.synthesize(name, speaker, self.pitch, "проверка голоса.", path)
+            engine.synthesize(name, speaker, self.pitch, "проверка голоса.", path,
+                              self.rate, self.volume)
             self.warmed.add(self.voice)
             timing_log(f"прогрев голоса: {time.monotonic() - started:.1f} с")
         except Exception as exc:
@@ -383,7 +476,8 @@ class Speaker:
                     if number != self.generation:
                         return
                     path = Path(tempfile.gettempdir()) / f"jenna_voice_{os.getpid()}_{number}_{index}.wav"
-                    engine.synthesize(name, speaker, self.pitch, part, path)
+                    engine.synthesize(name, speaker, self.pitch, part, path,
+                                      self.rate, self.volume)
                     ready.put(path)
             except Exception as exc:
                 voice_log(f"голос не синтезировал: {exc!r}")
@@ -431,9 +525,13 @@ class Speaker:
     def system_voice(self, text, number, begin):
         if sys.platform != "win32" or number != self.generation:
             return
+        env = os.environ.copy()
+        env["JENNA_SAPI_RATE"] = str((self.rate - 2) * 4)
+        env["JENNA_SAPI_VOLUME"] = str(self.volume)
         self.process = subprocess.Popen(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", SAPI_SCRIPT],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=NO_WINDOW, env=env)
         self.process.stdin.write(text.encode("utf-8"))
         self.process.stdin.close()
         self.process.stdout.readline()
