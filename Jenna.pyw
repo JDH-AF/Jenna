@@ -44,7 +44,7 @@ from jenna_motion import Motion
 from jenna_menu import Menu
 from jenna_replies import Replies
 from jenna_ui import Avatar, SIZES, later, make_application, messagebox, work_area
-from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json
+from jenna_config import CHARACTER_DIR, CONFIG_PATH, DEFAULT_CONFIG, DEFAULT_PERSONA, HISTORY_PATH, LOCAL_URL, MODEL_DIR, PERSONA_PATH, ROOT, read_json, save_json
 from jenna_chat import ChatWindow
 from jenna_voice import (COMMERCIAL_MODELS, DEFAULT_VOICE, LIP_STEP, RU_SPEAKERS,
                           SILERO_DIR, SILERO_INSTALL, Speaker, loudness)
@@ -66,13 +66,16 @@ class JennaApp(Motion, Menu, Replies):
             self.config["voice"] = before
         # Не используем Silero-модели с NC-лицензией в коммерческой сборке.
         # Старые v5_5_ru (в т.ч. baya) переводим на голос из CIS Base MIT.
-        voice = self.config.get("voice") or DEFAULT_VOICE
+        previous_voice = self.config.get("voice")
+        voice = previous_voice or DEFAULT_VOICE
         speakers = {speaker for speaker, _ in RU_SPEAKERS}
         parts = str(voice).split(":")
         if parts[0] == "silero" and (
                 len(parts) != 3 or parts[1] not in COMMERCIAL_MODELS or parts[2] not in speakers):
             voice = DEFAULT_VOICE
         self.config["voice"] = voice
+        if voice != previous_voice or before is not None:
+            save_json(CONFIG_PATH, self.config)
         if self.config.get("max_tokens") == 220:      # прежнее значение обрывало ответы на полуслове
             self.config["max_tokens"] = 500
         if self.config.get("tier") not in jenna_fast.TIERS:
