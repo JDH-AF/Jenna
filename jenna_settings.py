@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Окно настроек: вкладки «Настройки», «Модули» и «Справка».
+"""Окно настроек: вкладки «Настройки», «Модули», «Справка» и «Лицензии».
 
 Изменения копятся в черновике и применяются кнопкой «Сохранить изменения».
 Сканирование программ это действие, оно запускается сразу.
@@ -41,7 +41,7 @@ TIPS = (
                     ("«сними шарф»", "переоденется"),
                     ("«спрячься», «вернись»", "уйдёт и придёт"))),
 )
-TABS = {"settings": 0, "modules": 1, "help": 2}
+TABS = {"settings": 0, "modules": 1, "help": 2, "licenses": 3}
 KINDS = (("music", "Музыка"), ("video", "Кино и видео"))
 SWITCHES = (("chat_only", "Только чат (без голоса и микрофона)", False),
             ("animations", "Анимации", True),
@@ -61,6 +61,7 @@ QWidget {{ color: {TEXT}; font: 10pt "Segoe UI"; }}
 QWidget#settings, QWidget#page, QScrollArea {{ background: {BACK}; border: none; }}
 QLabel#head {{ color: {ORANGE}; font-weight: bold; padding-top: 10px; }}
 QLabel#note {{ color: {DIM}; font-size: 9pt; }}
+QLabel#link, QLabel#link a {{ color: {ORANGE}; font-size: 9pt; }}
 QLineEdit, QComboBox {{ background: {FIELD}; border: 1px solid {FIELD}; border-radius: 6px; padding: 6px 8px; }}
 QLineEdit:focus, QComboBox:focus {{ border-color: {ORANGE}; }}
 QComboBox QAbstractItemView {{ background: {FIELD}; selection-background-color: {ORANGE}; selection-color: {BACK}; }}
@@ -115,6 +116,16 @@ def label(text, name=None):
     return result
 
 
+def link_label(text, url):
+    """Кликабельная ссылка на лицензию или официальный источник."""
+    result = QLabel(f'<a href="{url}">{text}</a>')
+    result.setTextFormat(Qt.RichText)
+    result.setOpenExternalLinks(True)
+    result.setWordWrap(True)
+    result.setObjectName("link")
+    return result
+
+
 def page():
     """Страница вкладки с прокруткой: помещается и на низком экране."""
     body = QWidget()
@@ -149,7 +160,7 @@ class SettingsWindow(QWidget):
         tabs = QHBoxLayout()
         tabs.setSpacing(0)
         self.tab_buttons, group = [], QButtonGroup(self)
-        for index, title in enumerate(("Настройки", "Модули", "Справка")):
+        for index, title in enumerate(("Настройки", "Модули", "Справка", "Лицензии")):
             button = QPushButton(title)
             button.setObjectName("tab")
             button.setCheckable(True)
@@ -164,6 +175,7 @@ class SettingsWindow(QWidget):
         self.build_settings()
         self.build_modules()
         self.build_help()
+        self.build_licenses()
         self.load()
         self.choose_tab(0)
 
@@ -530,6 +542,109 @@ class SettingsWindow(QWidget):
                 grid.addWidget(label(what), row, 0, Qt.AlignTop)
                 grid.addWidget(label(result, "note"), row, 1, Qt.AlignTop)
             layout.addLayout(grid)
+        layout.addStretch()
+        self.pages.addWidget(tab)
+
+    # ---------- вкладка «Лицензии» ----------
+    def build_licenses(self):
+        tab, layout = page()
+        layout.addWidget(label(
+            "Сведения относятся к компонентам, которые подключены в текущем исходном коде. "
+            "Лицензии загружаемых моделей и стороннего содержимого действуют отдельно.", "note"))
+
+        layout.addWidget(label("Сторонние библиотеки", "head"))
+        entries = (
+            ("PySide6 / Qt for Python и Shiboken6 — Community Edition под LGPLv3/GPLv3; также доступна коммерческая лицензия Qt.",
+             "https://doc.qt.io/qtforpython-6/commercial/index.html", "Условия Qt for Python"),
+            ("PyTorch — BSD-3-Clause для основного проекта; бинарные сборки включают компоненты со своими уведомлениями.",
+             "https://github.com/pytorch/pytorch/blob/main/LICENSE", "Лицензия PyTorch"),
+            ("Silero TTS V5 CIS Base и V5 CIS Base NoStress — MIT. По умолчанию используется NoStress.",
+             "https://github.com/snakers4/silero-models/blob/master/LICENSE_CIS", "Лицензия моделей Silero CIS"),
+            ("silero-stress — MIT; используется для расстановки ударений.",
+             "https://pypi.org/project/silero-stress/", "Страница пакета и лицензия"),
+            ("Vosk API и модель vosk-model-small-ru-0.22 — Apache-2.0; модель речи скачивается отдельно и не входит в исходный архив.",
+             "https://github.com/alphacep/vosk-api", "Лицензия Vosk API"),
+            ("faster-whisper и CTranslate2 — MIT. Модель small, загружаемая faster-whisper, также опубликована под MIT.",
+             "https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE", "Лицензия faster-whisper"),
+            ("sounddevice — MIT; NumPy — BSD-3-Clause. Используются для записи звука и обработки аудиоданных.",
+             "https://github.com/spatialaudio/python-sounddevice/blob/master/LICENSE", "Лицензия sounddevice"),
+            ("Python 3.10+ и стандартная библиотека Python — PSF License.",
+             "https://docs.python.org/3/license.html", "Лицензия Python"),
+            ("llama.cpp — MIT; используется как локальный сервер LLM в Windows.",
+             "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE", "Лицензия llama.cpp"),
+            ("Ollama — MIT, если используется как внешний локальный сервер; в комплект Jenna не входит.",
+             "https://github.com/ollama/ollama/blob/main/LICENSE", "Лицензия Ollama"),
+            ("pypdf — BSD-3-Clause; необязательная зависимость для чтения PDF.",
+             "https://github.com/py-pdf/pypdf/blob/main/LICENSE", "Лицензия pypdf"),
+        )
+        for description, url, title in entries:
+            layout.addWidget(label(description, "note"))
+            layout.addWidget(link_label(title, url))
+        for title, url in (
+            ("Лицензия русской модели Vosk", "https://alphacephei.com/vosk/models"),
+            ("Лицензия CTranslate2", "https://github.com/OpenNMT/CTranslate2/blob/master/LICENSE"),
+            ("Карточка модели Whisper small", "https://huggingface.co/Systran/faster-whisper-small"),
+            ("Лицензия NumPy", "https://github.com/numpy/numpy/blob/main/LICENSE.txt"),
+        ):
+            layout.addWidget(link_label(title, url))
+
+        layout.addWidget(label("Модели и данные", "head"))
+        layout.addWidget(label(
+            "Локальные GGUF-модели Gemma 4 скачиваются из отдельных репозиториев Hugging Face. "
+            "Их условия не входят в лицензию llama.cpp; перед распространением проверь карточку каждой модели.", "note"))
+        for title, url in (
+            ("Gemma 4 E2B — карточка модели", "https://huggingface.co/igorls/gemma-4-E2B-it-heretic-GGUF"),
+            ("Gemma 4 E4B — карточка модели", "https://huggingface.co/igorls/gemma-4-E4B-it-heretic-GGUF"),
+            ("Gemma 4 12B — карточка модели", "https://huggingface.co/igorls/gemma-4-12B-it-heretic-GGUF"),
+        ):
+            layout.addWidget(link_label(title, url))
+        layout.addWidget(label(
+            "Погода: MET Norway — данные по CC BY 4.0 / NLOD 2.0, требуется указание источника. "
+            "Новости: GDELT; при недоступности — RSS БелТА, Lenta.ru и ТАСС. "
+            "Справки: Wikipedia API; тексты Wikipedia распространяются на условиях CC BY-SA 4.0. "
+            "Права на публикации RSS принадлежат соответствующим издателям.", "note"))
+        for title, url in (
+            ("Условия и атрибуция MET Norway", "https://docs.api.met.no/doc/License.html"),
+            ("Условия использования GDELT", "https://gdeltproject.org/about.html"),
+            ("Условия Wikimedia", "https://foundation.wikimedia.org/wiki/Terms_of_Use"),
+        ):
+            layout.addWidget(link_label(title, url))
+
+        layout.addWidget(label("Системные компоненты и внешние сервисы", "head"))
+        layout.addWidget(label(
+            "Резервная озвучка использует Windows SAPI / System.Speech; управление окнами, громкостью, "
+            "медиа-клавишами, яркостью и питанием — встроенные Windows API. Эти компоненты не поставляются "
+            "отдельными библиотеками в составе проекта.", "note"))
+        layout.addWidget(link_label(
+            "Документация Microsoft System.Speech", 
+            "https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer"))
+        layout.addWidget(label(
+            "Облачные API Anthropic, OpenAI, DeepSeek и другие совместимые endpoint, "
+            "используются по настройкам владельца. Тарифы, обработка запросов и правила сервиса определяются "
+            "его собственными условиями. Hugging Face служит хостингом некоторых весов моделей; карточка "
+            "репозитория не заменяет лицензию самой модели.", "note"))
+        layout.addWidget(label(
+            "У внешних провайдеров могут быть ограничения по возрасту, стране, тарифу и типу аккаунта. "
+            "Используй только сервисы, условиям которых пользователь соответствует.", "note"))
+        for title, url in (
+            ("Условия Anthropic API", "https://www.anthropic.com/legal/commercial-terms"),
+            ("Условия OpenAI API", "https://openai.com/policies/services-agreement/"),
+            ("Условия DeepSeek", "https://cdn.deepseek.com/policies/en-US/deepseek-terms-of-use.html"),
+            ("Условия Hugging Face", "https://huggingface.co/terms-of-service"),
+        ):
+            layout.addWidget(link_label(title, url))
+
+        layout.addWidget(label("Сам проект и графика", "head"))
+        layout.addWidget(label(
+            "В корне репозитория не найден файл LICENSE/NOTICE, а для кода Jenna и ресурсов персонажа "
+            "(изображения и звуки) отдельные лицензии или сведения об авторах не указаны. "
+            "Поэтому лицензия проекта и права на эти ресурсы не определены этим списком. "
+            "Перед публикацией или распространением сборки нужно получить и добавить подтверждение прав и условия автора.",
+            "note"))
+        layout.addWidget(label(
+            "При выборе облачной LLM запросы отправляются выбранному провайдеру. Его условия, "
+            "политика обработки данных и тарифы применяются отдельно. В локальном режиме запросы идут "
+            "на указанный локальный сервер.", "note"))
         layout.addStretch()
         self.pages.addWidget(tab)
 
