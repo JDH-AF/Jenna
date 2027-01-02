@@ -334,8 +334,11 @@ def tier_name(names, tier):
 BROWSERS = ("firefox", "chrome", "msedge", "opera", "browser", "brave", "vivaldi")
 ALSO = {"блокнот": ["notepad"], "калькулятор": ["calc", "calculator"], "телеграм": ["telegram"],
         "фаерфокс": ["firefox"], "файрфокс": ["firefox"], "хром": ["chrome"], "эдж": ["msedge"],
-        "диспетчер задач": ["taskmgr"], "вс код": ["code", "visual studio code"]}
+        "диспетчер задач": ["taskmgr"], "вс код": ["code", "visual studio code"],
+        "студио код": ["code"], "вижуал студио код": ["code"], "вижуалстудиокод": ["code"],
+        "жалстудиокод": ["code"]}
 CLOSE = r"(?:закрой|закрыть|выруби)\s+(?:(игру|программу|приложение|окно|папку)\s+)?(.+)"
+MINIMIZE = r"сверни\s+(?:(игру|программу|приложение|окно|папку)\s+)?(.+)"
 DELETE = r"(?:удали|удалить|сотри|снеси)\s+(?:(папку|файл|ярлык|игру|программу|приложение)\s+)?(.+)"
 
 
@@ -349,7 +352,7 @@ def action_command(text):
     if place:
         where = next(v for k, v in PLACE_NAME.items() if k in place.group().lower())
         s = (s[:place.start()] + s[place.end():]).strip(" ,")
-    for do, pattern in (("close", CLOSE), ("delete", DELETE)):
+    for do, pattern in (("close", CLOSE), ("minimize", MINIMIZE), ("delete", DELETE)):
         m = re.fullmatch(pattern, s, re.I)
         if m:
             name = m.group(2).strip().strip("\"'«»")
@@ -357,6 +360,12 @@ def action_command(text):
                 return None
             return do, (m.group(1) or "").lower(), name, where
     return None
+
+
+def minimize_window(handle):
+    import ctypes
+    from ctypes import wintypes
+    ctypes.windll.user32.ShowWindow(wintypes.HWND(handle), 6)     # SW_MINIMIZE
 
 
 def pick_windows(windows, name, noun=""):

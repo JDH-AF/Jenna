@@ -492,6 +492,8 @@ class JennaApp(Motion, Menu, Replies):
         text = rest
         if re.fullmatch(r"(?i)[\s,.!]*(?:(?:м+|э+|а+|х?м+|эм+)[\s,.!]*)+", text):
             return                              # «ммм»: это не просьба, ждём дальше
+        if len(text.split()) > 1 and not re.search(r"(?i)[а-яё]", text):
+            return                              # целая фраза латиницей: Whisper выдумал её из шума
         self.listen_until = self.attentive_until = 0.0
         if text.lower().strip(" .!,") in STOP_WORDS:
             self.voice_turn = False             # «хватит», «стоп»: просто перестаёт слушать

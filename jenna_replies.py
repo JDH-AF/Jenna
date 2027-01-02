@@ -255,6 +255,8 @@ class Replies:
     def system_action(self, action):
         """Громкость, яркость, питание, модули."""
         do = action["do"]
+        if do in ("volume", "brightness"):           # чтобы понять следующее «давай на 80»
+            self.last_adjust = ("громкость" if do == "volume" else "яркость", time.monotonic() + 60)
         try:
             if do in ("shutdown", "reboot", "abort"):
                 if do != "abort" and not self.config.get("allow_power"):
@@ -301,7 +303,7 @@ class Replies:
         self.recent_actions = (self.recent_actions + [result[:200]])[-8:]
         if result.startswith(("Удалить ", "Не ")):
             return result
-        if result.startswith(("Создан", "Открыт", "Закрыт", "Удален")):
+        if result.startswith(("Создан", "Открыт", "Закрыт", "Свернут", "Удален")):
             self.pending_joy = True
             self.action_log.append(result)
             return random.choice(("Готово!", "Сделано.", "Есть!", "Уже."))
@@ -380,6 +382,8 @@ class Replies:
             if answer is not None:
                 return answer
         said = jenna_intents.unstutter(said)
+        last, until = getattr(self, "last_adjust", ("", 0.0))
+        said = jenna_intents.follow_up(said, last if time.monotonic() < until else "")
         said = jenna_intents.canonical(said, self.config.get("modules", [])) or said
         if said:
             if re.match(r"(?i)\s*(?:привет|здравствуй|доброе утро|добрый (?:день|вечер))", history[-1]["content"]):

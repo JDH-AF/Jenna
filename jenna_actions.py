@@ -203,6 +203,22 @@ def answer_delete(text):
     return None
 
 
+def minimize_app(noun, name):
+    if sys.platform != "win32":
+        return "Не умею сворачивать окна на этой системе."
+    name = jenna_fast.aliases(ROOT).get(" ".join(jenna_fast.words_of(name)), name)
+    windows = jenna_fast.open_windows()
+    if name.lower() in ("все окна", "всё"):
+        found = windows
+    else:
+        found, _ = jenna_fast.pick_windows(windows, name, noun)
+    if not found:
+        return f"Не вижу открытого окна «{name}»."
+    for window in found:
+        jenna_fast.minimize_window(window[0])
+    return f"Свернуто: {name}"
+
+
 def close_app(noun, name):
     if sys.platform != "win32":
         return "Не умею закрывать окна на этой системе."
@@ -236,6 +252,8 @@ def fast_command(text, confirm, copy_text):
     action = jenna_fast.action_command(text)
     if action:
         do, noun, name, where = action
+        if do == "minimize":
+            return minimize_app(noun, name)
         return close_app(noun, name) if do == "close" else ask_delete(noun, name, where)
     command = jenna_fast.parse(text)
     if command is None:
