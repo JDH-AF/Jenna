@@ -84,6 +84,39 @@ def words(text):
     return found
 
 
+# плохо расслышанная команда: переспрашиваем сразу, а не отправляем модели
+ASK_AGAIN = (
+    (r"открой|открыть|запусти|запустить", "Что открыть?"),
+    (r"включи|включить|вруби", "Что включить?"),
+    (r"выключи|выруби|отключи", "Что выключить?"),
+    (r"закрой|закрыть", "Что закрыть?"),
+    (r"поставь|поставить|установи", "Что поставить?"),
+    (r"прибавь|убавь|увеличь|уменьши", "Что именно: громкость или яркость?"),
+)
+# тут человек явно просит что-то придумать или найти: это работа модели
+FOR_MODEL = {"и", "потом", "затем", "напиши", "придумай", "найди", "поиск", "расскажи", "объясни", "чтобы", "не"}
+SORRY = "Извини, не расслышала. "
+
+
+def misheard(text):
+    """Переспрос для обрывка команды или None: тогда пусть отвечает модель."""
+    said = words(text)
+    core = [w for w in said if w not in FILLERS]
+    if not core or len(core) > 7 or "?" in str(text) or set(said) & FOR_MODEL:
+        return None
+    question = next((q for verbs, q in ASK_AGAIN if re.fullmatch(verbs, core[0])), None)
+    if question is None and core[0] != "сделай":
+        return None
+    have = set(core)
+    if "таймер" in have:
+        question = "На сколько поставить таймер?"
+    elif have & {"звук", "звука", "громкость", "громкости"}:
+        question = "Что сделать со звуком?"
+    elif have & {"яркость", "яркости"}:
+        question = "Что сделать с яркостью?"
+    return SORRY + question if question else None
+
+
 def canonical(text, modules=()):
     """Обычная команда или None: тогда фраза разбирается как есть."""
     if len(str(text)) > 90:

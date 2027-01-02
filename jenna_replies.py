@@ -21,7 +21,7 @@ from jenna_render import POSES
 from jenna_model import http_json, server_models, ACTIONS_PROMPT, TOOLS, clean_history, pick_model, stream_chat, strip_thinking, wants_actions, written_call
 from jenna_config import timing_log, voice_log, CONFIG_PATH, DEFAULT_CONFIG, LOCAL_URL, ROOT, SECRETS_PATH, read_json, save_json
 from jenna_chat import ChatWindow
-from jenna_actions import QUICK_DONE, fast_command, file_command, known_folder, open_in_system, run_action
+from jenna_actions import PENDING, QUICK_DONE, fast_command, file_command, known_folder, open_in_system, run_action
 from jenna_ui import later, messagebox, work_area
 
 
@@ -409,7 +409,15 @@ class Replies:
             except Exception as exc:
                 result = f"Ошибка: {exc}"
             if result is not None:
+                if self.voice_turn and result.startswith("Не нашла"):
+                    return jenna_intents.SORRY + "Что открыть?"
                 return self.fast_reply(result)
+        if self.voice_turn and history and history[-1]["role"] == "user":
+            again = jenna_intents.misheard(history[-1]["content"])
+            if again:
+                if again.endswith("открыть?"):          # следующим ответом можно назвать только программу
+                    PENDING.update(name="", until=time.monotonic() + 30)
+                return again
         tools = TOOLS if self.config.get("actions", True) and wants_actions(history) else None
         messages = [{"role": "system", "content": self.system_prompt(tools)}] + history
 
