@@ -63,6 +63,7 @@ class VoiceManager(QWidget):
         current = self._current_speaker()
         index = self.voice.findData(current)
         self.voice.setCurrentIndex(index if index >= 0 else self.voice.findData("ru_ekaterina"))
+        self.voice.currentIndexChanged.connect(self.update_selected_label)
         layout.addWidget(self.voice)
 
         self.voice_status = QLabel()
@@ -113,7 +114,7 @@ class VoiceManager(QWidget):
             self.model_status.setText(f"Модель: {state} · {size_mb:.0f} МБ")
             if (SILERO_DIR / "v5_5_ru.pt").exists():
                 self.model_status.setText(
-                    self.model_status.text() + "\\nНайдена старая v5_5_ru (NC). Она не используется; "
+                    self.model_status.text() + "\nНайдена старая v5_5_ru (NC). Она не используется; "
                     "удали файл вручную для очистки."
                 )
             self.install_button.setText("Проверить / загрузить")
@@ -127,13 +128,16 @@ class VoiceManager(QWidget):
             self.preview_button.setEnabled(False)
             self.select_button.setEnabled(False)
 
+        self.update_selected_label()
+        self.install_button.setEnabled(not self.busy)
+        self.voice.setEnabled(not self.busy)
+        self.select_button.setEnabled(not self.busy and path.is_file() and path.stat().st_size > 0)
+
+    def update_selected_label(self, *_):
         self.voice_status.setText(
             f"Выбран: {self.voice.currentText()}\n"
             f"Доступно голосов в каталоге: {len(RU_SPEAKERS)}"
         )
-        self.install_button.setEnabled(not self.busy)
-        self.voice.setEnabled(not self.busy)
-        self.select_button.setEnabled(not self.busy and path.is_file() and path.stat().st_size > 0)
 
     def set_busy(self, busy, message=""):
         self.busy = busy
@@ -203,7 +207,7 @@ class VoiceManager(QWidget):
                 engine.synthesize(COMMERCIAL_MODEL, speaker_id, pitch,
                                   "Привет! Это пример моего голоса.", path)
                 preview = Speaker(voice, pitch)
-                played = preview.play(path, "waveaudio", int(time.monotonic() * 1000), lambda: None)
+                played = preview.play(path, "waveaudio", preview.generation, lambda: None)
                 if not played:
                     raise RuntimeError("Не удалось воспроизвести пример голоса.")
             finally:
