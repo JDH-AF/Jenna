@@ -86,7 +86,7 @@ class JennaApp(Motion, Menu, Replies):
             self.history = []
 
         self.chat = self.settings = None
-        self.speaker = Speaker(self.config.get("voice", "ru-RU-SvetlanaNeural"),
+        self.speaker = Speaker(self.config.get("voice", DEFAULT_VOICE),
                                int(self.config.get("voice_pitch", 8)))
         self.speaker.muted = bool(self.config.get("chat_only"))
         self.listener = None
