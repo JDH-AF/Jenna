@@ -49,21 +49,22 @@ DEFAULT_VOICE = f"silero:{COMMERCIAL_MODEL}:ru_ekaterina"
 
 # Русские speaker ID из официального каталога CIS Base (у всех префикс ru_).
 RU_SPEAKERS = (
-    ("ru_aigul", "Айгуль"), ("ru_albina", "Альбина"),
-    ("ru_alexandr", "Александр"), ("ru_alfia", "Альфия"),
-    ("ru_alfia2", "Альфия 2"), ("ru_bogdan", "Богдан"),
-    ("ru_dmitriy", "Дмитрий"), ("ru_ekaterina", "Екатерина"),
-    ("ru_vika", "Вика"), ("ru_gamat", "Гамат"),
-    ("ru_igor", "Игорь"), ("ru_karina", "Карина"),
+    ("ru_gamat", "Гамат"), ("ru_zara", "Зара"),
+    ("ru_aigul", "Айгуль"), ("ru_alfia", "Альфия"),
+    ("ru_alfia2", "Альфия 2"), ("ru_miyau", "Мияу"),
+    ("ru_ramilia", "Рамиля"), ("ru_anatoliy", "Анатолий"),
+    ("ru_dmitriy", "Дмитрий"), ("ru_larisa", "Лариса"),
+    ("ru_vika", "Вика"), ("ru_eduard", "Эдуард"),
+    ("ru_zhadyra", "Жадыра"), ("ru_zhazira", "Жазира"),
     ("ru_kejilgan", "Кейжилган"), ("ru_kermen", "Кермен"),
-    ("ru_marat", "Марат"), ("ru_miyau", "Мияу"),
     ("ru_nurgul", "Нургуль"), ("ru_oksana", "Оксана"),
-    ("ru_onaoy", "Онаой"), ("ru_ramilia", "Рамиля"),
-    ("ru_roman", "Роман"), ("ru_safarhuja", "Сафархуджа"),
-    ("ru_saida", "Саида"), ("ru_sibday", "Сибдай"),
-    ("ru_zara", "Зара"), ("ru_zhadyra", "Жадыра"),
-    ("ru_zhazira", "Жазира"), ("ru_zinaida", "Зинаида"),
-    ("ru_eduard", "Эдуард"),
+    ("ru_onaoy", "Онаой"), ("ru_safarhuja", "Сафархуджа"),
+    ("ru_albina", "Альбина"), ("ru_marat", "Марат"),
+    ("ru_bogdan", "Богдан"), ("ru_saida", "Саида"),
+    ("ru_igor", "Игорь"), ("ru_roman", "Роман"),
+    ("ru_karina", "Карина"), ("ru_ekaterina", "Екатерина"),
+    ("ru_alexandr", "Александр"), ("ru_sibday", "Сибдай"),
+    ("ru_zinaida", "Зинаида"),
 )
 
 SILERO_PITCH = {8: "high", 20: "x-high"}
